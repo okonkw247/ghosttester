@@ -1,0 +1,285 @@
+# Tasks: GhostTester v1
+
+Work one top-level task at a time, in order. Each task ends with **Verify** (run it and report real output) and **Commit point** (I say "ready to commit" and wait for you). Commits go on a feature branch, never `main`.
+
+Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first (tasks 1 to 9). Optional tasks (10 to 12) start only after task 9 is done and you say go.
+
+`_Req x.y_` points to `requirements.md`. `[you]` marks a step only you can do (accounts, dashboards).
+
+## Overview
+
+| # | Task | Priority | Needs |
+|---|---|---|---|
+| 1 | Deploy proof: hardcoded screenshot of `https://example.com` | MUST-HAVE (safety gate) | none |
+| 2 | Safety layer and egress guard (no public routes yet) | MUST-HAVE (safety) | 1 |
+| 3 | Scan API behind the safety gates | MUST-HAVE (safety) | 2 passing |
+| 4 | Public demo site with deliberate bugs | MUST-HAVE | 3 (to verify reachability) |
+| 5 | Bug detection: links, console, page errors, failed requests | MUST-HAVE | 3, 4 |
+| 6 | Home form, polling hook and report screen | MUST-HAVE | 5 |
+| 7 | Fix prompt and health score | MUST-HAVE | 5, 6 |
+| 8 | Scanning screen (live progress by polling) and states | MUST-HAVE | 6 |
+| 9 | README, deployment and final end-to-end run | MUST-HAVE | 1 to 8 |
+| 10 | Dead-button detection ("possible") | OPTIONAL | 9 |
+| 11 | Element highlight in screenshots | OPTIONAL | 9 |
+| 12 | Visual polish | OPTIONAL | 9 |
+
+Cutting rule: if time runs short, drop optional tasks, then trim polish inside task 8. Never trim tasks 1 to 3 or the safety checks inside later tasks.
+
+---
+
+# MUST-HAVE TASKS
+
+---
+
+- [ ] 1. Deploy proof: the scanner on Render screenshots one hardcoded URL — **MUST-HAVE (safety gate)**
+
+  Goal: prove Chromium runs on the real host, and measure memory and cold start, while the public server accepts **no user input at all**.
+
+  - [ ] 1.1 Create root `package.json` (npm workspaces `apps/*`), `tsconfig.base.json`, Prettier and ESLint config. Do not add `.kiro` to `.gitignore`.
+  - [ ] 1.2 Create `apps/scanner` with TypeScript, Express, Playwright, Vitest. Add `config.ts` (zod-parsed env) and `GET /healthz`.
+  - [ ] 1.3 Add `GET /proof.jpg`: `const PROOF_URL = "https://example.com"` in source, no env var, no query, no header, no body read. One browser at a time (second caller gets `503 scanner_busy`), route handler aborts every request not to `example.com` or `www.example.com`, 5-minute cache of the JPEG.
+  - [ ] 1.4 Tests: config parsing. `/proof.jpg` ignores `?url=http://localhost` and any `X-` header (the screenshot is still of example.com). A test fails the build if the source contains any other route that reads a URL from the request.
+  - [ ] 1.5 Write `apps/scanner/Dockerfile` (Playwright base image matching the npm version, non-root, health check). Build it if the sandbox allows.
+  - [ ] 1.6 [you] Create the Render Web Service from the repo (Docker, Dockerfile path `apps/scanner/Dockerfile`, context repo root, health check `/healthz`). Share the URL.
+  - [ ] 1.7 Request `/proof.jpg` on the deployed URL. Record cold-start time and peak memory. If the tier is too small, recommend the cheapest tier that fits.
+
+  **Verify:** `curl -o proof.jpg {render-url}/proof.jpg` returns a JPEG that shows the example.com page. `/healthz` returns `{"ok":true}`. `curl "{render-url}/proof.jpg?url=http://169.254.169.254"` still returns the example.com image.
+
+  **Commit point:** `feat(scanner): hardcoded screenshot proof and docker image`
+
+  _Req 18.1, 18.2, 2.9, 17.4, 17.5_
+
+---
+
+- [ ] 2. Safety layer and egress guard — **MUST-HAVE (safety)**
+
+  Goal: build and test everything that stands between a user URL and the network. No new public route is added in this task, and nothing is deployed with a user-URL route.
+
+  - [ ] 2.1 `safety/url-validate.ts` with tests: schemes, credentials, ports, length, localhost-style names, decimal/octal/hex IPs, fragment stripping, bracketed IPv6.
+  - [ ] 2.2 `safety/ip-policy.ts` with table-driven tests for every blocked range, IPv4-mapped IPv6, the metadata address, and a few allowed public addresses.
+  - [ ] 2.3 `safety/egress-proxy.ts` with tests: refuses blocked IPs, connects to the resolved IP only (rebinding test where the lookup changes its answer on the second call), supports `CONNECT` and plain HTTP, idle timeout, byte cap, clean close.
+  - [ ] 2.4 Browser containment (design 4.4) and a minimal internal runner: launch Chromium through the guard with `bypass: "<-loopback>"`, contained context, visit a URL, take one screenshot. Not reachable from any route yet.
+  - [ ] 2.5 Local fixture site (`apps/scanner/test/fixtures`) with the redirect and client-side-navigation routes from design section 8.
+  - [ ] 2.6 Safety end-to-end tests, **production policy**: fixture on `127.0.0.1` refused; browser navigation to loopback refused (proves `<-loopback>`); redirect to loopback refused; client-side navigation to another site aborted; non-http(s) request aborted. **Test policy** (loopback allowed): redirect to a different site gives `redirected_off_site`.
+  - [ ] 2.7 Run the `safety.md` review checklist and report each line.
+
+  **Verify:** `npm test` passes in `apps/scanner` and prints the safety test names. I paste the output.
+
+  **Commit point:** `feat(scanner): url validation, ip policy, egress guard, browser containment`
+
+  _Req 2.1-2.8, 3.4, 3.5, 3.6, 3.7, 3.9_
+
+---
+
+- [ ] 3. Scan API behind the safety gates — **MUST-HAVE (safety)**
+
+  Goal: user URLs become acceptable only now, and only through the tested guard.
+
+  - [ ] 3.1 **Gate:** re-run the task 2 suite. If anything fails, stop here.
+  - [ ] 3.2 `createApp(deps)`, config additions (`ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS`, `SCAN_RATE_LIMIT_PER_HOUR`, `READ_RATE_LIMIT_PER_MINUTE`, `RESULT_TTL_MS`), security headers, CORS allowlist, JSON size limit.
+  - [ ] 3.3 `POST /api/scans`: zod schema, `consent: true` check, URL validation, DNS pre-flight, `ScanLock` (503), per-IP scan limit (429).
+  - [ ] 3.4 In-memory store with TTL and 20-record cap, log ring buffer (50), `snapshot()`. `GET /api/scans/{id}` returns the full `ScanSnapshot` with `Cache-Control: no-store`, read limit (429), 404 when unknown or expired. Screenshot route.
+  - [ ] 3.5 Runner (visit-only for now): start page via the guard, base screenshot, log lines, progress, `done`. Off-site redirect gives `failed` with `redirected_off_site`.
+  - [ ] 3.6 API tests with supertest: every error code, `Retry-After`, CORS allowed and denied origin, trust-proxy IP handling, lock released after success and after failure, snapshot shape for running, done and failed, both rate limits.
+  - [ ] 3.7 **Delete `/proof.jpg`** and its test, and replace the "no route reads a URL" test with one asserting that only `POST /api/scans` does.
+  - [ ] 3.8 [you] Push and let Render redeploy. Set `ALLOWED_ORIGINS=http://localhost:3000` for now.
+  - [ ] 3.9 **Deployed smoke test** with `curl` against the Render URL: each blocked input returns the expected code, then one real scan of `https://example.com` returns a snapshot that reaches `done` when polled.
+
+  **Verify:** `npm test` passes. Smoke test inputs and expected result:
+
+  | Input | Expected |
+  |---|---|
+  | `http://localhost`, `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, `http://0x7f.1` | 400 `blocked_target` or `invalid_url` |
+  | `file:///etc/passwd`, `ftp://example.com` | 400 `invalid_url` |
+  | `https://user:pw@example.com`, `https://example.com:8443` | 400 `invalid_url` |
+  | `https://example.com` without consent | 400 `consent_required` |
+  | `https://example.com` with consent | 202, then `done` |
+  | 7th scan within an hour | 429 `rate_limited` |
+
+  **Commit point:** `feat(scanner): scan API with consent, rate limits and polling snapshot`
+
+  _Req 1.6, 2.9, 12.1, 12.2, 12.10, 14.1-14.4, 14.6, 16.2-16.4, 17.6_
+
+---
+
+- [ ] 4. Public demo site with deliberate bugs — **MUST-HAVE**
+
+  Goal: a site you own, at a public URL, with known bugs for testing and the video.
+
+  - [ ] 4.1 Create `apps/demo` as in design section 6: `index.html`, `about.html`, `contact.html`, `features.html`, CSS, two small scripts. Home page banner says the bugs are deliberate. `noindex` on every page. No forms, no `vercel.json` rewrites.
+  - [ ] 4.2 Plant bugs 1 to 6 exactly as in the design table.
+  - [ ] 4.3 Write `apps/demo/README.md`: the bug table, expected findings and severities, expected score (58, "Haunted"), and how to deploy.
+  - [ ] 4.4 Check locally with a plain static file server in the background: each page loads; `/pricing-old.html` returns 404; `/api/featured` returns 404; `/img/missing-ghost.png` returns 404; the browser console shows the two planted errors.
+  - [ ] 4.5 [you] Create a second Vercel project from the repo: root directory `apps/demo`, framework "Other", no build command. Turn off Deployment Protection for it. Share the production URL.
+  - [ ] 4.6 Verify the **scanner host** can reach it: run a scan of the demo URL against the deployed scanner (visit-only runner is enough) and confirm the screenshot shows the demo home page, not a Vercel login page.
+
+  **Verify:** the demo URL opens in a normal browser without login. The scanner's screenshot shows the demo page. `curl -I {demo}/pricing-old.html` returns 404.
+
+  **Commit point:** `feat(demo): public demo site with planted bugs`
+
+  _Req 18.4-18.8_
+
+---
+
+- [ ] 5. Bug detection: links, console errors, page errors, failed requests — **MUST-HAVE**
+
+  Goal: the ghost finds four of the five bug types with evidence, inside the limits. No clicking.
+
+  - [ ] 5.1 Extend the local fixture with the planted problems in design section 8 (broken links, console and page errors, failed image, script and `fetch`, hanging route).
+  - [ ] 5.2 `scan/detectors.ts` and `report/dedupe.ts` with unit tests: severity matrix, "Failed to load resource" drop, `ERR_ABORTED` ignored, merge counts, visited-404 page merges with the link checker's finding.
+  - [ ] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, max 5 pages.
+  - [ ] 5.4 Console, page error and network listeners wired into detectors. Start-page failure ends with `start_page_failed` and a `critical` finding.
+  - [ ] 5.5 `scan/link-checker.ts` through the guard with undici `ProxyAgent`: HEAD then GET fallback, redirect cap, concurrency 4, 100-link cap, status classification (internal all 4xx/5xx; external only 404, 410, 5xx, connection failure).
+  - [ ] 5.6 Screenshots: one base shot per page, 25-shot cap, `latestScreenshotId`, screenshot route returns the right bytes.
+  - [ ] 5.7 Progress calculation (design 4.11) with unit tests: monotonic, capped at 99 until done.
+  - [ ] 5.8 Deadline: global 90 s `AbortController`, partial report with `stopReason: "timeout"`. Test with the hanging fixture route.
+  - [ ] 5.9 Integration test: scan the fixture and assert the exact findings, assert no more than 5 pages, assert zero clicks.
+  - [ ] 5.10 `GET /api/scans/{id}` returns the report with `score` and `fixPrompt` as empty placeholders until task 7.
+  - [ ] 5.11 [you] Push and redeploy. Scan the public demo URL through the deployed scanner and compare the findings with `apps/demo/README.md`.
+
+  **Verify:** `npm test` passes. The deployed scan of the demo site returns the six planted findings and nothing unexpected. I paste the findings list.
+
+  **Commit point:** `feat(scanner): detect broken links, console errors, page errors, failed requests`
+
+  _Req 4.1, 4.3-4.8, 5.1-5.6, 6.1-6.4, 7.1-7.5, 9.1, 9.3, 9.4, 12.8_
+
+---
+
+- [ ] 6. Home form, polling hook and report screen — **MUST-HAVE**
+
+  Goal: a usable app in the browser: start a scan, wait, read the report.
+
+  - [ ] 6.1 Scaffold `apps/web` (Next.js App Router, TypeScript strict, Tailwind). Add the theme tokens from `ui-style.md` and fonts through `next/font`.
+  - [ ] 6.2 `lib/types.ts` (copy of the scanner contract), `lib/api.ts`, `lib/normalize-url.ts` with tests, `.env.example`.
+  - [ ] 6.3 `lib/usePollScan.ts`: `setTimeout` chain every 2 s, one request in flight, stops on `done`, `failed`, 404 and unmount, 3 consecutive failures give `unreachable`, `Try again` resumes. Tests with fake timers for each of those paths.
+  - [ ] 6.4 `HomeScreen`: headline, URL box, permission checkbox, "Release the ghost", disabled logic, a message for each API error code (including `scanner_busy` and `rate_limited` with wait time), `?url=` prefill.
+  - [ ] 6.5 `/scan/[id]`: loading, scanning placeholder (percent text only, the full view is task 8), expired, unreachable and failed states.
+  - [ ] 6.6 `ReportView`: score area, label, formula, severity counts, pages visited, duration, partial-scan note, `FindingCard` (title, severity badge with text, screenshot, steps, error, copy button disabled until task 7), "Scan again", empty state.
+  - [ ] 6.7 Component tests: `FindingCard` renders hostile strings such as `<img src=x onerror=alert(1)>` as plain text; `ReportView` empty and partial states.
+  - [ ] 6.8 Manual check against a local scanner and the fixture, with screenshots at 360, 768 and 1280 px.
+
+  **Verify:** `npm test` and `npm run typecheck` pass. Screenshots show home and report at three widths with no horizontal scroll.
+
+  **Commit point:** `feat(web): home form, polling hook and report screen`
+
+  _Req 1.1-1.5, 12.3-12.6, 12.9, 12.10, 13.1-13.7, 14.5, 15.2-15.4, 15.6_
+
+---
+
+- [ ] 7. Fix prompt and health score — **MUST-HAVE**
+
+  - [ ] 7.1 `report/score.ts` with tests: zero findings, floor at 0, label boundaries (39/40, 69/70, 89/90), formula string.
+  - [ ] 7.2 `report/fix-prompt.ts` with tests: every finding kind in use, truncation at 500, control-character removal, code-fence neutralisation, injection strings stay inside the data block, no unfilled `{placeholders}`.
+  - [ ] 7.3 Wire score and prompts into report building. Findings sorted by severity, then occurrences.
+  - [ ] 7.4 `lib/clipboard.ts` and `CopyPromptButton`: copy, "Copied" for 2 s, manual-copy fallback with a visible text area. Tests with the Clipboard API mocked to succeed and to fail.
+  - [ ] 7.5 End-to-end check: scan the demo site, expect score 58 "Haunted", and show one prompt of each kind in chat for your review.
+
+  **Verify:** `npm test` passes in both apps. The demo scan shows 58 and prompts that match the template.
+
+  **Commit point:** `feat: health score and fix prompts`
+
+  _Req 10.1-10.5, 11.1-11.6_
+
+---
+
+- [ ] 8. Scanning screen (live progress by polling) and states — **MUST-HAVE**
+
+  Goal: the scanning experience and every remaining state, using the polling hook from task 6.
+
+  - [ ] 8.1 `ScanningView`: floating inline-SVG ghost, `LogPanel` (monospace, `aria-live="polite"`, stick-to-bottom, level word for `warn` and `block`), `LatestShot`, progress bar with `role="progressbar"` and percent.
+  - [ ] 8.2 Loading skeleton, `unreachable` panel with "Try again", `failed` panel with the scanner's message, busy and rate-limited messages on the home screen.
+  - [ ] 8.3 `prefers-reduced-motion` stops the ghost animation. Visible focus ring on every interactive element. Touch targets at least 44 px. Contrast check on each token pair in use.
+  - [ ] 8.4 Responsive pass with screenshots at 360, 768 and 1280 px of home, scanning, report, empty report, expired, failed and unreachable.
+  - [ ] 8.5 Refresh test: reload `/scan/{id}` mid-scan and confirm the log and progress reappear from the snapshot with no extra logic.
+  - [ ] 8.6 Component tests for `ScanningView` and `LogPanel` (levels, 50-line input, hostile strings as text).
+
+  **Verify:** tests pass. Screenshots of every state. A refresh mid-scan shows the current log and percent.
+
+  **Commit point:** `feat(web): scanning screen with live progress`
+
+  _Req 12.7, 12.8, 15.1-15.6_
+
+---
+
+- [ ] 9. README, deployment and final end-to-end run — **MUST-HAVE**
+
+  - [ ] 9.1 README: what it is, screenshot, how it works, safety model, limits, local setup, env vars, deploy to Render and Vercel, the demo site and its expected report, known limitations (bot-protected sites, no clicking unless task 10 is done), licence.
+  - [ ] 9.2 Confirm `LICENSE` is MIT with the right holder. Confirm `.gitignore` excludes `.env*` except `.env.example` and does not match `.kiro`.
+  - [ ] 9.3 Both `.env.example` files complete and matching `config.ts` and `tech.md`.
+  - [ ] 9.4 [you] Deploy `apps/web` to Vercel (root directory `apps/web`, `NEXT_PUBLIC_SCANNER_URL`). Set `ALLOWED_ORIGINS` on Render to the Vercel URL.
+  - [ ] 9.5 Deployed end-to-end run: scan the demo site from the live web app, watch the progress, read the report, copy a prompt. Trigger the busy and rate-limit messages once each.
+  - [ ] 9.6 Final `safety.md` checklist, `git ls-files .kiro`, `npm audit` summary, and a list of anything left undone.
+
+  **Verify:** the deployed app completes a scan of the demo site with score 58. `git ls-files .kiro` lists the steering and spec files.
+
+  **Commit point:** `docs: readme and deployment notes`
+
+  _Req 17.1-17.7, 16.1, 18.8_
+
+---
+
+# OPTIONAL TASKS
+
+Start only after task 9 is done and you say go. Each one can be skipped without breaking v1.
+
+---
+
+- [ ] 10. Dead-button detection ("possible") — **OPTIONAL**
+
+  The only task that makes the ghost click. All of requirement 3 applies in full, and clicking stays off until 10.2 to 10.5 pass (requirement 3.8).
+
+  - [ ] 10.1 Extend the local fixture: a form with a submit button, a button inside a form with explicit `type="button"`, "Delete account" and "Log out" decoys, a working "Show menu" toggle, a "Save draft" button that does nothing, and the `/__hits` counter.
+  - [ ] 10.2 `safety/click-policy.ts` with table tests: safe and unsafe examples, joined tokens such as `logOut`, form rules, hidden and disabled elements.
+  - [ ] 10.3 Mutation block: abort non-GET/HEAD requests during a click, log as blocked, same-site blocked requests count as activity, third-party ones do not. Tests with the fixture.
+  - [ ] 10.4 `scan/explorer.ts`: reload per click, candidate extraction, activity detection, per-page budget, 10-click cap. **Not wired into the runner until 10.2 and 10.3 pass.**
+  - [ ] 10.5 Integration test: `/__hits` shows zero hits after a full scan, no decoy was clicked, "Save draft" is flagged "possible", "Show menu" is not, clicks never exceed 10, the form was never submitted.
+  - [ ] 10.6 Progress weights change to 0.5 / 0.3 / 0.2 with updated unit tests. Add `clicking` phase to logs.
+  - [ ] 10.7 UI: "Possible" tag on dead-button cards (already in `FindingCard`), checked with a real finding.
+  - [ ] 10.8 Update `apps/demo/README.md` and the README: expected demo score changes (add one `low` finding: 57), and the clicking safety rules are described.
+  - [ ] 10.9 Run the `safety.md` checklist again, plus a deployed scan of the demo site confirming the decoy buttons were not clicked (the page text they would change is unchanged in the screenshot).
+
+  **Verify:** `npm test` passes including the zero-hits test. Deployed demo scan shows the new "possible" finding and the score from the updated table.
+
+  **Commit point:** `feat(scanner): possible dead-button detection with click safety`
+
+  _Req 8.1-8.6, 3.1-3.3, 4.2, 18.9_
+
+---
+
+- [ ] 11. Element highlight in screenshots — **OPTIONAL**
+
+  - [ ] 11.1 For findings tied to a visible element (broken link, and dead button if task 10 is done): scroll into view, apply a temporary outline, capture, remove it. Fall back to the base shot when the element is hidden.
+  - [ ] 11.2 Tests with the fixture: highlighted shot differs from the base shot, hidden element falls back, shot cap still holds.
+
+  **Verify:** the demo scan's broken-link finding shows the link outlined. I show the image.
+
+  **Commit point:** `feat(scanner): highlight the problem element in screenshots`
+
+  _Req 9.2_
+
+---
+
+- [ ] 12. Visual polish — **OPTIONAL**
+
+  - [ ] 12.1 Glow on primary button and score, spacing and type scale refinement, score ring animation, shimmer on progress bar (all disabled under `prefers-reduced-motion`).
+  - [ ] 12.2 Ghost illustration details and small touches on the home headline.
+  - [ ] 12.3 Copy review of every message for tone and clarity.
+  - [ ] 12.4 Screenshots at 360, 768 and 1280 px, before and after.
+
+  **Verify:** screenshots, no horizontal scroll, contrast still passes.
+
+  **Commit point:** `style(web): visual polish`
+
+  _Req 15.1_
+
+---
+
+## Things only you can do
+
+| When | What |
+|---|---|
+| Task 1.6 | Create the Render service and share its URL |
+| Task 3.8 | Let Render redeploy, set `ALLOWED_ORIGINS` |
+| Task 4.5 | Create the second Vercel project for the demo site, turn off Deployment Protection, share the URL |
+| Task 5.11 | Let Render redeploy before the demo scan |
+| Task 9.4 | Create the Vercel project for the web app, set env vars, update `ALLOWED_ORIGINS` |
