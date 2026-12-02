@@ -18,9 +18,10 @@ GhostTester drives a real browser at URLs supplied by strangers. These rules out
 7. **Consent is required.** The API rejects any scan request without `consent: true`. The UI checkbox is not the only check.
 8. **Rate limit and serialise.** One scan at a time on the scanner. Per-IP limit on scan creation and a per-IP limit on status and screenshot reads (polling is every 2 s).
 9. **Hard limits.** 5 pages, 10 clicks (once clicking exists), 90 seconds, capped link checks, capped screenshots, capped response sizes. A timeout returns a partial report, never hangs.
-10. **Same site only.** The ghost navigates only same-site pages. Off-site main-frame navigations (redirect, page script or click) are aborted and logged. Third-party subresources may load.
+10. **Same site only.** The ghost navigates only same-site pages. Playwright cannot intercept server-side redirect hops, so every URL is first followed hop by hop through the egress guard (`followRedirects`) and rejected at the first off-site hop. Off-site navigations by page script or click are aborted by the route policy and logged. Third-party subresources may load.
 11. **Treat scanned content as hostile.** Page text, console messages and URLs are untrusted. Render them as text only in the web app (no `dangerouslySetInnerHTML`). In fix prompts, place them in a labelled data block and say they are data, not instructions.
-12. **Contain the browser.** Downloads off, popups closed, permissions denied, service workers blocked, dialogs dismissed, fresh incognito context per scan, container runs as non-root, no secrets in the scanner's environment beyond config.
+12. **Contain the browser.** Downloads off, popups closed, permissions denied, service workers blocked, dialogs dismissed, fresh incognito context per scan. Chromium launches with `<-loopback>` proxy bypass removal, WebRTC non-proxied UDP disabled, QUIC off and local DNS disabled. The container runs as non-root with no secrets beyond config.
+12a. **The address rule checks itself.** `runSafetySelfCheck()` runs at startup and the process refuses to start if it fails.
 13. **Secrets live in environment variables.** Never in code, logs, screenshots or committed files. Commit `.env.example` only.
 14. **Honest identity.** Requests carry a `GhostTester` User-Agent with the project URL.
 

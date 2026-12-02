@@ -165,7 +165,10 @@ A small HTTP proxy bound to `127.0.0.1` on an ephemeral port, created per scan a
 - Resolves `host` with `dns.lookup({ all: true })`, rejects when any address fails `isPublicAddress`, then connects to the **resolved IP** (so the browser cannot re-resolve to something else).
 - Ports 80 and 443 only, for the target and for third parties.
 - Returns `403` with a short body when the guard refuses the destination, and `502` when the host does not resolve or the connection fails. Each logs a `block` or `warn` line with the host (never the path). The link checker relies on this split: `502` for an external link is a broken link, `403` from the guard is not reported as broken and is logged as blocked.
-- Enforces idle timeout (15 s) and a byte cap per connection (25 MB).
+- Every refusal written to a plain-HTTP client carries the header `X-GhostTester-Guard: refused`. For plain `http://` targets Chromium shows the proxy's 403 or 502 as an ordinary page, so the marker is what tells a guard refusal from the site's own error. (`https://` refusals surface as a failed tunnel instead.)
+- After connecting, re-checks the peer address of the socket it actually opened.
+- Enforces idle timeout (15 s), a byte cap per connection (50 MB) and a total cap per scan (300 MB). The first design said 25 MB per connection. Browsers reuse one tunnel per host for a whole page, so 25 MB would have cut off ordinary sites and produced false "failed request" findings.
+- Caps concurrent browser connections at 128.
 - Takes `{ isPublicAddress, lookup }` as constructor arguments. Production passes the real ones. Tests pass a policy that permits `127.0.0.1` so the fixture site is reachable. **No env flag disables the guard.**
 
 Chromium is launched with `proxy: { server: "http://127.0.0.1:{port}", bypass: "<-loopback>" }`. Chromium skips proxies for loopback addresses by default, so without `<-loopback>` a redirect to `http://127.0.0.1` would skip the guard. A required test navigates the browser to a loopback address with the production policy and asserts the guard refused it.
@@ -176,9 +179,21 @@ Pre-flight DNS in the POST handler gives friendly early errors. The proxy is the
 
 Applied to every context the runner creates:
 
-- Fresh incognito context, viewport 1280x720, downloads off, permissions denied, `serviceWorkers: "block"`, honest User-Agent.
-- `context.route("**/*")`: abort any non-http(s) request; abort main-frame navigations to a different site (page script, redirect or click) and log it; remember the destination host so the runner can report `redirected_off_site` when it happens on the start URL.
-- `context.on("page")` closes popups. `page.on("dialog")` dismisses dialogs. Both are logged.
+- Fresh incognito context, viewport 1280x720, downloads off (and `page.on("download")` cancels any that start), permissions denied, `serviceWorkers: "block"`, honest User-Agent.
+- Launch flags that keep traffic on the guard: `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` (WebRTC cannot open UDP sockets to arbitrary IPs), `--disable-quic` (UDP), and `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"` (the browser cannot resolve names itself, so a request that skipped the proxy would fail rather than connect).
+- `context.route("**/*")` decides each request with `decideRequest` (`safety/request-policy.ts`): abort any scheme other than http(s) (`data:`, `blob:` and `about:` subresources are allowed because they never touch the network); abort top-level navigations to a different site and log it. "Top-level" means any frame without a parent, so a popup cannot navigate elsewhere before it is closed. If the frame cannot be determined, the request is treated as top-level (fail closed).
+- **Playwright's `route()` does not see server-side redirect hops.** Chromium follows a 302 by itself. This was found by test in task 2 and is why 4.4a exists.
+- `context.on("page")` closes popups. `page.on("dialog")` dismisses dialogs. All are logged. A navigation that a popup attempts does not count against the scanned page.
+
+### 4.4a Redirect preflight [Safety]
+
+`scan/redirect-chain.ts`: before the browser opens any URL, `followRedirects` requests it with `undici` through the egress guard, one hop at a time (max 5), without reading bodies. It stops at the first hop that leaves the site (`redirected_off_site`) or that the guard refuses (`blocked_target`), so the browser never contacts the other site. Every `page.goto` in the crawler runs this first.
+
+Known limitation: a server that redirects off-site only for the browser, and not for the preflight request, can still make Chromium contact that other site once. This breaks the "same site only" rule but not the internal-address rule, because the guard still checks every connection. The final-URL check after navigation fails closed and the scan reports `redirected_off_site`.
+
+### 4.4b Startup self-check [Safety]
+
+`safety/self-check.ts` runs the address rule against a fixed list of addresses that must be blocked and addresses that must be allowed. `main.ts` calls it before listening (task 3) and exits if it fails. This protects against a dependency change or the wrong `ipaddr.js` copy (Express ships an old 1.x one). The Dockerfile also fails the build if the scanner would load anything other than `ipaddr.js` 2.x.
 
 ### 4.5 `http/` (Express) [Safety]
 
@@ -197,11 +212,12 @@ start(url) ->
   context = createContainedContext()
   deadline = now + SCAN_TIMEOUT_MS   (AbortSignal passed to every step)
   attach listeners (console, pageerror, requestfailed, response)
+  followRedirects(start page) through the guard (4.4a)
   visit start page
      failure -> page_load_failed (critical), stop "start_page_failed"
      off-site redirect -> status failed, error redirected_off_site
   plan pages from same-site links on the start page
-  for each page (up to MAX_PAGES): load, base screenshot, collect links
+  for each page (up to MAX_PAGES): followRedirects, load, base screenshot, collect links
        [Optional, Task 10] run explorer with per-page click budget
   run link checker on collected links
   build findings -> dedupe -> score -> prompts -> report
@@ -429,7 +445,10 @@ A small Express app, used only by tests, with planted problems:
 | Risk | Mitigation |
 |---|---|
 | Public open-URL endpoint before the guard exists | Hardcoded proof first, requirement 2.9, deployed smoke test in Task 3 |
-| Memory or cold start too high on the chosen host | Task 1 measures first |
+| Memory or cold start too high on the chosen host | Task 1 measured on Render Free: a cold start after idle took 33 s, a fresh Chromium screenshot 3 to 5 s. The 90 s scan clock starts only once the scan runs, but the user's first request can wait 30+ s. The web app needs a "waking the ghost" state and a POST timeout of at least 60 s. A paid always-on plan removes the cold start |
+| Redirect hops bypass Playwright routing | Redirect preflight through the guard (4.4a), plus fail-closed final-URL check |
+| WebRTC or QUIC skip the proxy over UDP | Launch flags in 4.4, tested with a raw TCP trap |
+| Wrong `ipaddr.js` copy loaded | Startup self-check and Dockerfile version assertion (4.4b) |
 | Proof endpoint abused to launch Chromium repeatedly | 5-minute cache, one browser at a time, no input |
 | Chromium bypasses proxy for loopback | `<-loopback>` in bypass plus a required test |
 | Polling load from many open tabs | 2 s interval, one in flight, read limit of 240 per minute per IP, snapshots under about 25 KB while running |

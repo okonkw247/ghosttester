@@ -23,14 +23,20 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps ./apps
 RUN npm ci -w apps/scanner --omit=dev
+# npm may nest a dependency under the workspace (for example a newer ipaddr.js than Express's copy).
+# Make sure the folder exists so the runtime COPY below never fails.
+RUN mkdir -p apps/scanner/node_modules
 
 # ---- runtime: non-root, no secrets, no source ----
 FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps --chown=pwuser:pwuser /app/node_modules ./node_modules
+COPY --from=deps --chown=pwuser:pwuser /app/apps/scanner/node_modules ./apps/scanner/node_modules
 COPY --from=build --chown=pwuser:pwuser /app/apps/scanner/dist ./apps/scanner/dist
 COPY --from=build --chown=pwuser:pwuser /app/apps/scanner/package.json ./apps/scanner/package.json
+# Fail the build if the scanner would load the wrong ipaddr.js (Express ships an old 1.x copy).
+RUN cd apps/scanner && node -e "const v=require('ipaddr.js/package.json').version; if (!v.startsWith('2.')) { console.error('ipaddr.js '+v+' loaded, expected 2.x'); process.exit(1); } console.log('ipaddr.js '+v)"
 USER pwuser
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

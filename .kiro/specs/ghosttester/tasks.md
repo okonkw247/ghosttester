@@ -33,7 +33,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 1. Deploy proof: the scanner on Render screenshots one hardcoded URL — **MUST-HAVE (safety gate)**
+- [x] 1. Deploy proof: the scanner on Render screenshots one hardcoded URL — **MUST-HAVE (safety gate)**
 
   Goal: prove Chromium runs on the real host, and measure memory and cold start, while the public server accepts **no user input at all**.
 
@@ -42,8 +42,9 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
   - [x] 1.3 Add `GET /proof.jpg`: `const PROOF_URL = "https://example.com"` in source, no env var, no query, no header, no body read. One browser at a time (second caller gets `503 scanner_busy`), route handler aborts every request not to `example.com` or `www.example.com`, 5-minute cache of the JPEG.
   - [x] 1.4 Tests: config parsing. `/proof.jpg` ignores `?url=http://localhost` and any `X-` header (the screenshot is still of example.com). A test fails the build if the source contains any other route that reads a URL from the request.
   - [x] 1.5 Write `apps/scanner/Dockerfile` (Playwright base image matching the npm version, non-root, health check). The sandbox cannot run containers (podman has no `conmon`), so the image itself is first built on Render. Instead, every Dockerfile stage was replayed in a clean temp directory (`npm ci`, version-match guard, `tsc` build, `npm ci --omit=dev`, run from the runtime layout). That replay found and fixed a missing `tsconfig.base.json` copy.
-  - [ ] 1.6 [you] Create the Render Web Service from the repo, **branch `main`** (Docker, Dockerfile path `apps/scanner/Dockerfile`, context repo root, health check `/healthz`). Share the URL.
-  - [ ] 1.7 Request `/proof.jpg` on the deployed URL. Record cold-start time and peak memory. If the tier is too small, recommend the cheapest tier that fits.
+  - [x] 1.6 [you] Create the Render Web Service from the repo, **branch `main`** (Docker, Dockerfile path `apps/scanner/Dockerfile`, context repo root, health check `/healthz`). Share the URL.
+  - [x] 1.7 Request `/proof.jpg` on the deployed URL. Record cold-start time and peak memory. If the tier is too small, recommend the cheapest tier that fits.
+    **Result on Render Free (512 MB):** `/healthz` 200, `/proof.jpg` returns a 1280x720 JPEG of example.com (39,280 bytes), and the same bytes come back when the query string and headers try to choose a URL. No user-URL route exists (`POST /api/scans`, `GET /api/scans/x`, `POST /proof.jpg`, `GET /` all 404). Cold start after more than 20 minutes idle: **33 s** to the first response, then 0.08 s warm. A fresh Chromium capture took **3.2 s** and **4.7 s** (two samples). The 512 MB Free instance completed every capture. Peak memory is not observable from outside, so read it on the Render dashboard (Metrics, Memory) while a scan runs in task 5. If it shows kills or restarts, move to `1c-2g`.
 
   **Verify:** `curl -o proof.jpg {render-url}/proof.jpg` returns a JPEG that shows the example.com page. `/healthz` returns `{"ok":true}`. `curl "{render-url}/proof.jpg?url=http://169.254.169.254"` still returns the example.com image.
 
@@ -53,17 +54,19 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 2. Safety layer and egress guard — **MUST-HAVE (safety)**
+- [x] 2. Safety layer and egress guard — **MUST-HAVE (safety)**
 
   Goal: build and test everything that stands between a user URL and the network. No new public route is added in this task, and nothing is deployed with a user-URL route.
 
-  - [ ] 2.1 `safety/url-validate.ts` with tests: schemes, credentials, ports, length, localhost-style names, decimal/octal/hex IPs, fragment stripping, bracketed IPv6.
-  - [ ] 2.2 `safety/ip-policy.ts` with table-driven tests for every blocked range, IPv4-mapped IPv6, the metadata address, and a few allowed public addresses.
-  - [ ] 2.3 `safety/egress-proxy.ts` with tests: refuses blocked IPs, connects to the resolved IP only (rebinding test where the lookup changes its answer on the second call), supports `CONNECT` and plain HTTP, idle timeout, byte cap, clean close.
-  - [ ] 2.4 Browser containment (design 4.4) and a minimal internal runner: launch Chromium through the guard with `bypass: "<-loopback>"`, contained context, visit a URL, take one screenshot. Not reachable from any route yet.
-  - [ ] 2.5 Local fixture site (`apps/scanner/test/fixtures`) with the redirect and client-side-navigation routes from design section 8.
-  - [ ] 2.6 Safety end-to-end tests, **production policy**: fixture on `127.0.0.1` refused; browser navigation to loopback refused (proves `<-loopback>`); redirect to loopback refused; client-side navigation to another site aborted; non-http(s) request aborted. **Test policy** (loopback allowed): redirect to a different site gives `redirected_off_site`.
-  - [ ] 2.7 Run the `safety.md` review checklist and report each line.
+  - [x] 2.1 `safety/url-validate.ts` with tests: schemes, credentials, ports, length, localhost-style names, decimal/octal/hex IPs, fragment stripping, bracketed IPv6.
+  - [x] 2.2 `safety/ip-policy.ts` with table-driven tests for every blocked range, IPv4-mapped IPv6, the metadata address, and a few allowed public addresses.
+  - [x] 2.3 `safety/egress-proxy.ts` with tests: refuses blocked IPs, connects to the resolved IP only (rebinding test where the lookup changes its answer on the second call), supports `CONNECT` and plain HTTP, idle timeout, byte cap, clean close.
+    Added `safety/resolve.ts` (resolve once, reject if any answer is internal), `safety/request-policy.ts` and `safety/self-check.ts`. Found and fixed by test: `http.request` with `agent: false` ignores `createConnection` and dials the host itself, which would have bypassed the guard.
+  - [x] 2.4 Browser containment (design 4.4) and a minimal internal runner: launch Chromium through the guard with `bypass: "<-loopback>"`, contained context, visit a URL, take one screenshot. Not reachable from any route yet.
+    Also added `scan/redirect-chain.ts` (design 4.4a). Playwright's `route()` never sees redirect hops, so without it a 302 to another site was followed by Chromium before any check ran.
+  - [x] 2.5 Local fixture site (`apps/scanner/test/fixtures`) with the redirect and client-side-navigation routes from design section 8.
+  - [x] 2.6 Safety end-to-end tests, **production policy**: fixture on `127.0.0.1` refused; browser navigation to loopback refused (proves `<-loopback>`); redirect to loopback refused; client-side navigation to another site aborted; non-http(s) request aborted. **Test policy** (loopback allowed): redirect to a different site gives `redirected_off_site`.
+  - [x] 2.7 Run the `safety.md` review checklist and report each line.
 
   **Verify:** `npm test` passes in `apps/scanner` and prints the safety test names. I paste the output.
 
@@ -78,10 +81,10 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
   Goal: user URLs become acceptable only now, and only through the tested guard.
 
   - [ ] 3.1 **Gate:** re-run the task 2 suite. If anything fails, stop here.
-  - [ ] 3.2 `createApp(deps)`, config additions (`ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS`, `SCAN_RATE_LIMIT_PER_HOUR`, `READ_RATE_LIMIT_PER_MINUTE`, `RESULT_TTL_MS`), security headers, CORS allowlist, JSON size limit.
+  - [ ] 3.2 Call `runSafetySelfCheck()` in `main.ts` before listening and exit on failure. `createApp(deps)`, config additions (`ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS`, `SCAN_RATE_LIMIT_PER_HOUR`, `READ_RATE_LIMIT_PER_MINUTE`, `RESULT_TTL_MS`), security headers, CORS allowlist, JSON size limit.
   - [ ] 3.3 `POST /api/scans`: zod schema, `consent: true` check, URL validation, DNS pre-flight, `ScanLock` (503), per-IP scan limit (429).
   - [ ] 3.4 In-memory store with TTL and 20-record cap, log ring buffer (50), `snapshot()`. `GET /api/scans/{id}` returns the full `ScanSnapshot` with `Cache-Control: no-store`, read limit (429), 404 when unknown or expired. Screenshot route.
-  - [ ] 3.5 Runner (visit-only for now): start page via the guard, base screenshot, log lines, progress, `done`. Off-site redirect gives `failed` with `redirected_off_site`.
+  - [ ] 3.5 Runner (visit-only for now): start page via `visitStartPage` (guard, redirect preflight, contained browser), base screenshot, log lines, progress, `done`. Off-site redirect gives `failed` with `redirected_off_site`.
   - [ ] 3.6 API tests with supertest: every error code, `Retry-After`, CORS allowed and denied origin, trust-proxy IP handling, lock released after success and after failure, snapshot shape for running, done and failed, both rate limits.
   - [ ] 3.7 **Delete `/proof.jpg`** and its test, and replace the "no route reads a URL" test with one asserting that only `POST /api/scans` does.
   - [ ] 3.8 [you] Push and let Render redeploy. Set `ALLOWED_ORIGINS=http://localhost:3000` for now.
@@ -129,7 +132,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   - [ ] 5.1 Extend the local fixture with the planted problems in design section 8 (broken links, console and page errors, failed image, script and `fetch`, hanging route).
   - [ ] 5.2 `scan/detectors.ts` and `report/dedupe.ts` with unit tests: severity matrix, "Failed to load resource" drop, `ERR_ABORTED` ignored, merge counts, visited-404 page merges with the link checker's finding.
-  - [ ] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, max 5 pages.
+  - [ ] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, max 5 pages. Run `followRedirects` before every `page.goto`.
   - [ ] 5.4 Console, page error and network listeners wired into detectors. Start-page failure ends with `start_page_failed` and a `critical` finding.
   - [ ] 5.5 `scan/link-checker.ts` through the guard with undici `ProxyAgent`: HEAD then GET fallback, redirect cap, concurrency 4, 100-link cap, status classification (internal all 4xx/5xx; external only 404, 410, 5xx, connection failure).
   - [ ] 5.6 Screenshots: one base shot per page, 25-shot cap, `latestScreenshotId`, screenshot route returns the right bytes.
@@ -154,7 +157,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
   - [ ] 6.1 Scaffold `apps/web` (Next.js App Router, TypeScript strict, Tailwind). Add the theme tokens from `ui-style.md` and fonts through `next/font`.
   - [ ] 6.2 `lib/types.ts` (copy of the scanner contract), `lib/api.ts`, `lib/normalize-url.ts` with tests, `.env.example`.
   - [ ] 6.3 `lib/usePollScan.ts`: `setTimeout` chain every 2 s, one request in flight, stops on `done`, `failed`, 404 and unmount, 3 consecutive failures give `unreachable`, `Try again` resumes. Tests with fake timers for each of those paths.
-  - [ ] 6.4 `HomeScreen`: headline, URL box, permission checkbox, "Release the ghost", disabled logic, a message for each API error code (including `scanner_busy` and `rate_limited` with wait time), `?url=` prefill.
+  - [ ] 6.4 `HomeScreen`: a "waking the ghost" state and a POST timeout of at least 60 s (Render Free cold start measured at 33 s), headline, URL box, permission checkbox, "Release the ghost", disabled logic, a message for each API error code (including `scanner_busy` and `rate_limited` with wait time), `?url=` prefill.
   - [ ] 6.5 `/scan/[id]`: loading, scanning placeholder (percent text only, the full view is task 8), expired, unreachable and failed states.
   - [ ] 6.6 `ReportView`: score area, label, formula, severity counts, pages visited, duration, partial-scan note, `FindingCard` (title, severity badge with text, screenshot, steps, error, copy button disabled until task 7), "Scan again", empty state.
   - [ ] 6.7 Component tests: `FindingCard` renders hostile strings such as `<img src=x onerror=alert(1)>` as plain text; `ReportView` empty and partial states.
