@@ -1,6 +1,8 @@
 # Tasks: GhostTester v1
 
-Work one top-level task at a time, in order. Each task ends with **Verify** (run it and report real output) and **Commit point** (I say "ready to commit" and wait for you). Commits go on a feature branch, never `main`.
+Work one top-level task at a time, in order. Each task ends with **Verify** (run it and report real output) and **Commit point**.
+
+**Branches and deploys (solo project):** work happens on a feature branch. Once a task's tests pass, it is committed and merged into `main`, and `main` is pushed. Render deploys from `main`. Task 1 is pre-authorised for this. For later tasks I ask before merging, because every merge to `main` deploys to the public server (see `steering/workflow.md`).
 
 Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first (tasks 1 to 9). Optional tasks (10 to 12) start only after task 9 is done and you say go.
 
@@ -35,12 +37,12 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   Goal: prove Chromium runs on the real host, and measure memory and cold start, while the public server accepts **no user input at all**.
 
-  - [ ] 1.1 Create root `package.json` (npm workspaces `apps/*`), `tsconfig.base.json`, Prettier and ESLint config. Do not add `.kiro` to `.gitignore`.
-  - [ ] 1.2 Create `apps/scanner` with TypeScript, Express, Playwright, Vitest. Add `config.ts` (zod-parsed env) and `GET /healthz`.
-  - [ ] 1.3 Add `GET /proof.jpg`: `const PROOF_URL = "https://example.com"` in source, no env var, no query, no header, no body read. One browser at a time (second caller gets `503 scanner_busy`), route handler aborts every request not to `example.com` or `www.example.com`, 5-minute cache of the JPEG.
-  - [ ] 1.4 Tests: config parsing. `/proof.jpg` ignores `?url=http://localhost` and any `X-` header (the screenshot is still of example.com). A test fails the build if the source contains any other route that reads a URL from the request.
-  - [ ] 1.5 Write `apps/scanner/Dockerfile` (Playwright base image matching the npm version, non-root, health check). Build it if the sandbox allows.
-  - [ ] 1.6 [you] Create the Render Web Service from the repo (Docker, Dockerfile path `apps/scanner/Dockerfile`, context repo root, health check `/healthz`). Share the URL.
+  - [x] 1.1 Create root `package.json` (npm workspaces `apps/*`), `tsconfig.base.json`, Prettier and ESLint config. Do not add `.kiro` to `.gitignore`.
+  - [x] 1.2 Create `apps/scanner` with TypeScript, Express, Playwright, Vitest. Add `config.ts` (zod-parsed env) and `GET /healthz`.
+  - [x] 1.3 Add `GET /proof.jpg`: `const PROOF_URL = "https://example.com"` in source, no env var, no query, no header, no body read. One browser at a time (second caller gets `503 scanner_busy`), route handler aborts every request not to `example.com` or `www.example.com`, 5-minute cache of the JPEG.
+  - [x] 1.4 Tests: config parsing. `/proof.jpg` ignores `?url=http://localhost` and any `X-` header (the screenshot is still of example.com). A test fails the build if the source contains any other route that reads a URL from the request.
+  - [x] 1.5 Write `apps/scanner/Dockerfile` (Playwright base image matching the npm version, non-root, health check). The sandbox cannot run containers (podman has no `conmon`), so the image itself is first built on Render. Instead, every Dockerfile stage was replayed in a clean temp directory (`npm ci`, version-match guard, `tsc` build, `npm ci --omit=dev`, run from the runtime layout). That replay found and fixed a missing `tsconfig.base.json` copy.
+  - [ ] 1.6 [you] Create the Render Web Service from the repo, **branch `main`** (Docker, Dockerfile path `apps/scanner/Dockerfile`, context repo root, health check `/healthz`). Share the URL.
   - [ ] 1.7 Request `/proof.jpg` on the deployed URL. Record cold-start time and peak memory. If the tier is too small, recommend the cheapest tier that fits.
 
   **Verify:** `curl -o proof.jpg {render-url}/proof.jpg` returns a JPEG that shows the example.com page. `/healthz` returns `{"ok":true}`. `curl "{render-url}/proof.jpg?url=http://169.254.169.254"` still returns the example.com image.

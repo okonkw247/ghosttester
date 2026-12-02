@@ -6,8 +6,8 @@ inclusion: always
 
 1. Work from `.kiro/specs/ghosttester/tasks.md`. One task at a time, in order. Every task is MUST-HAVE or OPTIONAL. Finish all must-haves (tasks 1 to 9) before starting any optional task, and start optional tasks only when the user says so.
 2. Each task ends with its own verification (tests plus a manual or scripted check described in the task). Report the actual result, not "should work".
-3. When a task is verified, say "Task N is ready to commit" with the suggested commit message. Do not commit until the user says so.
-4. Commits go on a feature branch, never directly on `main`. Open a PR when the user asks.
+3. When a task is verified, say "Task N is ready to commit" with the suggested commit message.
+4. **Solo project, deploys from `main`.** The user works alone. Render deploys from `main`, so a merge to `main` is a deploy. Work on a feature branch, and merge to `main` and push only when the user says so. The user pre-authorised this for task 1. For every later task, ask first. Before any merge that touches `apps/scanner`, run the `safety.md` review checklist and report it. Never force-push. Never rewrite `main` history.
 5. Mark the task done in `tasks.md` in the same commit as the code.
 6. Do not start the next task until the user confirms.
 7. Keep `.kiro/` committed. Never add it to `.gitignore`.
