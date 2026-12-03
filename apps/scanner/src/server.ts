@@ -53,16 +53,6 @@ export function createApp(deps: AppDeps): Express {
 
   app.use("/api", originGuard(config.allowedOrigins));
 
-  // TEMPORARY (task 3.10): shows how Render's proxies present the client address, so TRUST_PROXY_HOPS
-  // can be set correctly. It returns only the caller's own address. Delete after verification.
-  app.get("/api/client-ip", limiters.read, (req, res) => {
-    res.json({
-      ip: req.ip ?? null,
-      hops: config.trustProxyHops,
-      forwardedFor: req.headers["x-forwarded-for"] ?? null,
-    });
-  });
-
   app.use(
     "/api/scans",
     scansRouter({

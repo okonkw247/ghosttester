@@ -68,7 +68,7 @@ Rate limits: every POST counts toward 30 per minute per client (bounds DNS and v
 
 The origin guard applies to all of `/api`: no `Origin` header is allowed (curl, server to server), an allowed origin is echoed back, anything else (including `null` and an empty allowlist) gets 403 before any handler or limiter runs. This stops another website from driving scans through its visitors' browsers.
 
-`GET /api/client-ip` is **temporary** (task 3.10). It returns the caller's own address, the configured hop count and the raw `X-Forwarded-For`, so `TRUST_PROXY_HOPS` can be verified on Render. It is deleted once verified.
+There is no endpoint that reveals the client address. It was a temporary diagnostic during task 3 and has been deleted.
 
 ### `GET /api/scans/{id}` (status endpoint, polled every 2 s) [Must]
 

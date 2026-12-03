@@ -123,6 +123,7 @@ describe("headers and health", () => {
     ["GET", "/proof.jpg"],
     ["POST", "/proof.jpg"],
     ["GET", "/api"],
+    ["GET", "/api/client-ip"],
     ["GET", "/api/scans"],
     ["DELETE", "/api/scans/abc"],
     ["PUT", "/api/scans"],
@@ -681,20 +682,5 @@ describe("origin guard and CORS", () => {
         .send("{}");
     }
     expect((await postScan(app)).status).toBe(202);
-  });
-});
-
-describe("GET /api/client-ip (temporary diagnostic)", () => {
-  it("returns only the caller's own address, the hop setting and the raw header", async () => {
-    const { app } = harness({ config: { trustProxyHops: 1 } });
-    const res = await request(app)
-      .get("/api/client-ip")
-      .set("X-Forwarded-For", "9.9.9.9, 203.0.113.7");
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      ip: "203.0.113.7",
-      hops: 1,
-      forwardedFor: "9.9.9.9, 203.0.113.7",
-    });
   });
 });

@@ -65,7 +65,6 @@ describe("public routes", () => {
         "http/scans.ts: router.GET /:id",
         "http/scans.ts: router.GET /:id/screenshots/:file",
         "http/scans.ts: router.POST /",
-        "server.ts: app.GET /api/client-ip",
         "server.ts: app.GET /healthz",
       ].sort(),
     );

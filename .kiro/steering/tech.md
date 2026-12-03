@@ -25,7 +25,7 @@ Scanner (`apps/scanner/.env.example`):
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
 | `ALLOWED_ORIGINS` | empty (no browser origin allowed) | Comma-separated exact origins, no wildcards, e.g. the Vercel URL |
-| `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the scanner. Verify on the deployed host with `smoke.mjs --check-client-ip --spoof` |
+| `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the scanner. **Render needs `3`** (Cloudflare, then its load balancer). Verify with `smoke.mjs --spoof` |
 | `SCAN_RATE_LIMIT_PER_HOUR` | `6` | Scans per IP per hour |
 | `READ_RATE_LIMIT_PER_MINUTE` | `240` | Status and screenshot reads per IP per minute |
 | `SCAN_TIMEOUT_MS` | `90000` | Hard scan limit |

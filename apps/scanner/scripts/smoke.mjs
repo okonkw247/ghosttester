@@ -6,10 +6,15 @@
  *   node apps/scanner/scripts/smoke.mjs http://127.0.0.1:8080 --origin http://localhost:3000
  *
  * Flags:
- *   --origin <url>     an allowed web origin, to check the CORS headers
- *   --check-client-ip  compare the address the server sees with this machine's public address (deployed only)
- *   --spoof            send forged X-Forwarded-For values and expect them NOT to dodge the rate limit
- *   --rate-limit       run real scans until the hourly limit answers 429 (uses the whole hourly budget)
+ *   --origin <url>  an allowed web origin, to check the CORS headers
+ *   --spoof         send forged X-Forwarded-For values and expect them NOT to dodge the rate limit.
+ *                   This is the regression check for TRUST_PROXY_HOPS: it fails if the setting is too
+ *                   high (forged entries become the client) or too low (clients are not told apart).
+ *   --rate-limit    run real scans until the hourly limit answers 429 (uses the whole hourly budget)
+ *
+ * Render sits behind Cloudflare, which refuses a few inputs (for example the decimal address
+ * http://2130706433) with its own HTML 403 page before the request reaches the scanner. That is a
+ * refusal, so those inputs also pass when the answer is a Cloudflare 403 HTML page.
  *
  * Exit code 0 when every check passes, 1 otherwise.
  */
@@ -23,9 +28,7 @@ const option = (name) => {
 };
 
 if (!base) {
-  console.error(
-    "Usage: node smoke.mjs <scanner-url> [--origin <url>] [--check-client-ip] [--spoof] [--rate-limit]",
-  );
+  console.error("Usage: node smoke.mjs <scanner-url> [--origin <url>] [--spoof] [--rate-limit]");
   process.exit(2);
 }
 
@@ -99,7 +102,7 @@ const refused = [
   ["http://169.254.169.254/latest/meta-data/", "blocked_target"],
   ["http://[::1]", "blocked_target"],
   ["http://0x7f.1", "blocked_target"],
-  ["http://2130706433", "blocked_target"],
+  ["http://2130706433", "blocked_target", { edgeMayRefuse: true }],
   ["http://10.0.0.1", "blocked_target"],
   ["http://192.168.1.1", "blocked_target"],
   ["http://metadata.google.internal", "blocked_target"],
@@ -108,13 +111,19 @@ const refused = [
   ["https://user:pw@example.com", "invalid_url"],
   ["https://example.com:8443", "invalid_url"],
 ];
-for (const [url, code] of refused) {
+for (const [url, code, options] of refused) {
   const r = await postScan({ url, consent: true });
-  check(
-    `refuses ${url}`,
-    r.status === 400 && r.json?.error?.code === code,
-    `(got ${r.status} ${r.json?.error?.code ?? ""}, want 400 ${code})`,
-  );
+  const byScanner = r.status === 400 && r.json?.error?.code === code;
+  const server = r.headers.get("server") ?? "";
+  const byEdge =
+    options?.edgeMayRefuse === true &&
+    r.status === 403 &&
+    /cloudflare/i.test(server) &&
+    /text\/html/i.test(r.headers.get("content-type") ?? "");
+  if (byScanner) pass(`refuses ${url}`, `(got 400 ${code})`);
+  else if (byEdge)
+    pass(`refuses ${url}`, "(refused at the edge by Cloudflare before reaching the scanner)");
+  else fail(`refuses ${url}`, `(got ${r.status} ${r.json?.error?.code ?? ""}, want 400 ${code})`);
 }
 {
   const r = await postScan({ url: "https://example.com" });
@@ -176,32 +185,7 @@ for (const [url, code] of refused) {
   }
 }
 
-// ---- 5. which address does the server think the client has? ------------------------------------------
-{
-  const seen = await call("/api/client-ip");
-  console.log(
-    `INFO  server sees ip=${seen.json?.ip} hops=${seen.json?.hops} X-Forwarded-For=${JSON.stringify(seen.json?.forwardedFor)}`,
-  );
-  if (flag("--check-client-ip")) {
-    let mine;
-    try {
-      mine = (
-        await (await fetch("https://api.ipify.org", { signal: AbortSignal.timeout(10_000) })).text()
-      ).trim();
-    } catch {
-      mine = undefined;
-    }
-    if (!mine) fail("could not look up this machine's public address");
-    else
-      check(
-        "server sees this machine's real public address",
-        seen.json?.ip === mine,
-        `(server ${seen.json?.ip}, machine ${mine})`,
-      );
-  }
-}
-
-// ---- 6. a real scan -----------------------------------------------------------------------------------------------------
+// ---- 5. a real scan -----------------------------------------------------------------------------------------------------
 let scanOk = false;
 {
   console.log(
@@ -273,7 +257,7 @@ let scanOk = false;
   }
 }
 
-// ---- 7. optional: forged X-Forwarded-For must not dodge the rate limit ---------------------------------------
+// ---- 6. optional: forged X-Forwarded-For must not dodge the rate limit ---------------------------------------
 if (flag("--spoof")) {
   console.log(
     "\nSending 35 invalid POSTs, each with a different forged X-Forwarded-For (limit is 30 per minute)...",
@@ -296,7 +280,7 @@ if (flag("--spoof")) {
   );
 }
 
-// ---- 8. optional: the hourly limit -----------------------------------------------------------------------------------------
+// ---- 7. optional: the hourly limit -----------------------------------------------------------------------------------------
 if (flag("--rate-limit")) {
   console.log(
     "\nRunning scans until the hourly limit answers 429. This uses this address's whole hourly budget.",

@@ -3,6 +3,7 @@ import net from "node:net";
 import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  isMalformedRequestError,
   parseConnectTarget,
   startEgressProxy,
   type EgressProxy,
@@ -501,5 +502,101 @@ describe("egress proxy: limits and lifecycle", () => {
     // Refused request: the proxy still answers cleanly while the listener throws on the event.
     const refused = await viaProxy(proxy.port, `http://127.0.0.1:1/`);
     expect(refused.status).toBe(403);
+  });
+});
+
+describe("egress proxy: malformed requests versus dropped connections", () => {
+  const eventsAfter = async (act: (s: net.Socket) => void): Promise<GuardEvent[]> => {
+    const p = await start(loopbackPolicy({}, []));
+    const s = net.connect(p.port, "127.0.0.1");
+    s.on("error", () => undefined);
+    await once(s, "connect");
+    act(s);
+    await new Promise((r) => setTimeout(r, 200));
+    s.destroy();
+    return [...events];
+  };
+
+  it("does not report a connection that is opened and closed without a request", async () => {
+    expect(await eventsAfter((s) => s.end())).toEqual([]);
+  });
+
+  it("does not report a connection that is reset without a request (Chromium's speculative sockets)", async () => {
+    expect(await eventsAfter((s) => s.resetAndDestroy())).toEqual([]);
+  });
+
+  it.each([
+    ["half a request line then close", (s: net.Socket) => (s.write("CONNECT exam"), s.end())],
+    [
+      "half a request line then reset",
+      (s: net.Socket) => (s.write("CONNECT exam"), s.resetAndDestroy()),
+    ],
+    [
+      "headers cut off then close",
+      (s: net.Socket) => (s.write("GET / HTTP/1.1\r\nHost: x\r\nX-A: b"), s.end()),
+    ],
+  ])("does not report %s", async (_label, act) => {
+    expect(await eventsAfter(act)).toEqual([]);
+  });
+
+  it.each([
+    ["garbage bytes", (s: net.Socket) => s.write("\x00\x01\x02 not http\r\n\r\n")],
+    ["an unknown method", (s: net.Socket) => s.write("BREW /pot HTTP/1.1\r\n\r\n")],
+    [
+      "an invalid header name",
+      (s: net.Socket) => s.write("GET / HTTP/1.1\r\nBad Header: x\r\n\r\n"),
+    ],
+    [
+      "an 80 KB header",
+      (s: net.Socket) => s.write("GET / HTTP/1.1\r\nX-Big: " + "a".repeat(80_000) + "\r\n\r\n"),
+    ],
+  ])("still reports %s as malformed", async (_label, act) => {
+    const seen = await eventsAfter(act);
+    expect(seen).toEqual([{ type: "blocked", host: "(malformed)", reason: "malformed" }]);
+  });
+
+  it("counts only real malformed requests in stats", async () => {
+    const p = await start(loopbackPolicy({}, []));
+    for (const act of [
+      (s: net.Socket) => s.resetAndDestroy(),
+      (s: net.Socket) => s.end(),
+      (s: net.Socket) => s.write("BREW /pot HTTP/1.1\r\n\r\n"),
+    ]) {
+      const s = net.connect(p.port, "127.0.0.1");
+      s.on("error", () => undefined);
+      await once(s, "connect");
+      act(s);
+      await new Promise((r) => setTimeout(r, 100));
+      s.destroy();
+    }
+    expect(p.stats().blocked).toBe(1);
+  });
+
+  it("answers a real parse error with 400 before closing", async () => {
+    const p = await start(loopbackPolicy({}, []));
+    const s = net.connect(p.port, "127.0.0.1");
+    s.on("error", () => undefined);
+    await once(s, "connect");
+    s.write("BREW /pot HTTP/1.1\r\n\r\n");
+    const [data] = (await once(s, "data")) as [Buffer];
+    expect(data.toString()).toMatch(/^HTTP\/1\.1 400 Bad Request/);
+    s.destroy();
+  });
+
+  it.each([
+    ["ECONNRESET", false],
+    ["EPIPE", false],
+    ["ETIMEDOUT", false],
+    ["HPE_INVALID_EOF_STATE", false],
+    ["HPE_INVALID_METHOD", true],
+    ["HPE_HEADER_OVERFLOW", true],
+    ["HPE_INVALID_HEADER_TOKEN", true],
+    ["HPE_INVALID_CONSTANT", true],
+  ])("isMalformedRequestError(%s) is %s", (code, expected) => {
+    expect(isMalformedRequestError(Object.assign(new Error("x"), { code }))).toBe(expected);
+  });
+
+  it("isMalformedRequestError is false when there is no code", () => {
+    expect(isMalformedRequestError(new Error("no code"))).toBe(false);
   });
 });

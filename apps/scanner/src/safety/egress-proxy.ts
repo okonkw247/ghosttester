@@ -353,14 +353,23 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
     socket.end("HTTP/1.1 501 Not Implemented\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
   });
 
-  server.on("clientError", (_err, socket) => {
-    blockedCount++;
-    emit({ type: "blocked", host: "(malformed)", reason: "malformed" });
-    if (socket.writable) {
-      socket.end("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-    } else {
-      socket.destroy();
+  const reportedMalformed = new WeakSet<Duplex>();
+  server.on("clientError", (err: NodeJS.ErrnoException, socket) => {
+    // A reset or a connection dropped mid-request is a client giving up. Chromium opens speculative
+    // sockets to the proxy and abandons them all the time. Only real HTTP parse errors are reported,
+    // and once per connection (Node raises the event again for the bytes that follow a bad header).
+    if (isMalformedRequestError(err)) {
+      if (!reportedMalformed.has(socket)) {
+        reportedMalformed.add(socket);
+        blockedCount++;
+        emit({ type: "blocked", host: "(malformed)", reason: "malformed" });
+      }
+      if (socket.writable) {
+        socket.end("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return;
+      }
     }
+    socket.destroy();
   });
 
   function reportFailure(host: string, kind: Exclude<OpenResult, { ok: true }>["kind"]): void {
@@ -403,6 +412,15 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
         server.closeAllConnections();
       }),
   };
+}
+
+/**
+ * True when Node's HTTP parser rejected the bytes a client sent (bad method, bad header, header too large).
+ * False for a reset or a connection closed part way through a request, which are not malformed requests.
+ */
+export function isMalformedRequestError(err: NodeJS.ErrnoException): boolean {
+  const code = err.code ?? "";
+  return code.startsWith("HPE_") && code !== "HPE_INVALID_EOF_STATE";
 }
 
 /** Parse "host:port" or "[v6]:port" from a CONNECT request line. Strict on purpose. */
