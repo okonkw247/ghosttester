@@ -116,7 +116,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 4. Public demo site with deliberate bugs — **MUST-HAVE**
+- [x] 4. Public demo site with deliberate bugs — **MUST-HAVE**
 
   Goal: a site you own, at a public URL, with known bugs for testing and the video.
 
@@ -125,8 +125,9 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
   - [x] 4.3 Write `apps/demo/README.md`: the bug table, expected findings and severities, expected score (58, "Haunted"), and how to deploy.
   - [x] 4.4 Check locally with a plain static file server in the background: each page loads; `/pricing-old.html` returns 404; `/api/featured` returns 404; `/img/missing-ghost.png` returns 404; the browser console shows the two planted errors.
     Checked with a real browser instead of by eye: `apps/scanner/test/demo-site.e2e.test.ts` (24 tests) serves the folder with Vercel's behaviour, loads every page in Chromium and asserts the exact console errors, page errors and 404s. Every planted bug is present and nothing else is. Seven mutations (fixing a bug, adding an unplanned bug, adding a form, adding an off-site script, reordering the nav) are each caught. The home page links to Features first, so the default 2-page scan reaches all six bugs.
-  - [ ] 4.5 [you] Create a second Vercel project from the repo: root directory `apps/demo`, framework "Other", no build command. Turn off Deployment Protection for it. Share the production URL.
-  - [ ] 4.6 Verify the **scanner host** can reach it: run a scan of the demo URL against the deployed scanner (visit-only runner is enough) and confirm the screenshot shows the demo home page, not a Vercel login page.
+  - [x] 4.5 [you] Create a second Vercel project from the repo: root directory `apps/demo`, framework "Other", no build command. Turn off Deployment Protection for it. Share the production URL.
+  - [x] 4.6 Verify the **scanner host** can reach it: run a scan of the demo URL against the deployed scanner (visit-only runner is enough) and confirm the screenshot shows the demo home page, not a Vercel login page.
+    **Result (2026-12-03):** the demo is public at `https://ghosttester-demo.vercel.app` (200 on all pages, real 404s for the three planted missing URLs, `X-Robots-Tag: noindex`, no login or redirects). The Render scanner (`ef87514`) scanned it to `done` in 5.5 s and the screenshot shows the Ghost Pantry home page with the purple banner, not a Vercel login page.
 
   **Verify:** the demo URL opens in a normal browser without login. The scanner's screenshot shows the demo page. `curl -I {demo}/pricing-old.html` returns 404.
 
@@ -140,17 +141,24 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   Goal: the ghost finds four of the five bug types with evidence, inside the limits. No clicking.
 
-  - [ ] 5.1 Extend the local fixture with the planted problems in design section 8 (broken links, console and page errors, failed image, script and `fetch`, hanging route).
-  - [ ] 5.2 `scan/detectors.ts` and `report/dedupe.ts` with unit tests: severity matrix, "Failed to load resource" drop, `ERR_ABORTED` ignored, merge counts, visited-404 page merges with the link checker's finding.
-  - [ ] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, at most `MAX_PAGES` pages (default 2). Open pages only through `withPage`. Run `followRedirects` before every `page.goto`.
-  - [ ] 5.4 Console, page error and network listeners wired into detectors. Start-page failure ends with `start_page_failed` and a `critical` finding.
-  - [ ] 5.5 `scan/link-checker.ts` through the guard with undici `ProxyAgent`: HEAD then GET fallback, redirect cap, concurrency 4, 100-link cap, status classification (internal all 4xx/5xx; external only 404, 410, 5xx, connection failure).
-  - [ ] 5.6 Screenshots: one base shot per page, 25-shot cap, `latestScreenshotId`, screenshot route returns the right bytes.
-  - [ ] 5.7 Progress calculation (design 4.11) with unit tests: monotonic, capped at 99 until done.
-  - [ ] 5.8 Deadline: global 90 s `AbortController`, partial report with `stopReason: "timeout"`. Test with the hanging fixture route.
-  - [ ] 5.9 Integration test: scan the fixture and assert the exact findings, assert no more than `MAX_PAGES` pages and never two pages open at once, assert zero clicks.
-  - [ ] 5.10 `GET /api/scans/{id}` returns the report with `score` and `fixPrompt` as empty placeholders until task 7.
+  - [x] 5.1 Extend the local fixture with the planted problems in design section 8 (broken links, console and page errors, failed image, script and `fetch`, hanging route).
+  - [x] 5.2 `scan/detectors.ts` and `report/dedupe.ts` with unit tests: severity matrix, "Failed to load resource" drop, `ERR_ABORTED` ignored, merge counts, visited-404 page merges with the link checker's finding.
+    Done as `report/findings.ts` (merge, title, steps, expected text, sort) and `scan/detectors.ts`. Text from the site is cleaned by `report/sanitize.ts`. A linked page that answers 404 is no longer opened and merged with the link check; the redirect preflight sees the status, so it is skipped and reported once.
+  - [x] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, at most `MAX_PAGES` pages (default 2). Open pages only through `withPage`. Run `followRedirects` before every `page.goto`.
+    Done in `scan/urls.ts` (`pageKey`, `planPages`, `LinkCollector`), `scan/session.ts`, `scan/page-load.ts` and `scan/scan-site.ts`. Added `safety/action-url.ts`: the scanner never visits or link-checks a URL that looks like `/logout`, `/delete/12` or `/checkout`.
+  - [x] 5.4 Console, page error and network listeners wired into detectors. Start-page failure ends with `start_page_failed` and a `critical` finding.
+  - [x] 5.5 `scan/link-checker.ts` through the guard with undici `ProxyAgent`: HEAD then GET fallback, redirect cap, concurrency 4, 100-link cap, status classification (internal all 4xx/5xx; external only 404, 410, 5xx, connection failure).
+    `link-checker.ts` ends each link as ok, status, failed, blocked or unverified. A guard 502 on a plain `http://` link counts as a connection error for the HEAD to GET retry. A test found it only worked for `https://` links at first.
+  - [x] 5.6 Screenshots: one base shot per page, 25-shot cap, `latestScreenshotId`, screenshot route returns the right bytes.
+  - [x] 5.7 Progress calculation (design 4.11) with unit tests: monotonic, capped at 99 until done.
+  - [x] 5.8 Deadline: global 90 s `AbortController`, partial report with `stopReason: "timeout"`. Test with the hanging fixture route.
+    The timeout test found a real race: after the deadline closed the browser, a second `close()` returned before Chromium had finished shutting down, so the next scan could hit `BrowserBusyError`. `closeBrowser()` is now memoized. Also: the scan closes the browser before the link check, and a test watches the machine to prove it.
+  - [x] 5.9 Integration test: scan the fixture and assert the exact findings, assert no more than `MAX_PAGES` pages and never two pages open at once, assert zero clicks.
+    `test/detection-demo.e2e.test.ts` scans the demo and asserts the six findings of the README table at 1, 2 and 5 pages, plus: no finding from the clean pages, only GET and HEAD sent to the site, never more than the page limit, never more than one Chromium page, no Chromium process during the link check or after the scan. `test/scan-site.e2e.test.ts` covers a start page that fails, a partial report on a timeout, action links, the 100-link cap and off-site redirects. The old per-test `visitStartPage` is a test helper over the real `scanSite`.
+  - [x] 5.10 `GET /api/scans/{id}` returns the report with `score` and `fixPrompt` as empty placeholders until task 7.
+    The report has real findings and the severity counts. `score.value` is 0 and `label` is `pending` until task 7, so no placeholder claims a score of 100. Fix prompts stay empty.
   - [ ] 5.11 [you] Push and redeploy. Scan the public demo URL through the deployed scanner and compare the findings with `apps/demo/README.md`.
+    **Done early, locally:** the built scanner (production policy, real DNS and internet) scanned the live demo at `https://ghosttester-demo.vercel.app` and returned exactly the six README findings in 1.7 s: 3 high and 3 medium, on the right pages. The deployed Render scan still has to be run after the merge.
 
   **Verify:** `npm test` passes. The deployed scan of the demo site returns the six planted findings and nothing unexpected. I paste the findings list.
 

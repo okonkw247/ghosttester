@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { extname, join, normalize, relative, sep } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { visitStartPage } from "../src/scan/visit.js";
+import { visitStartPage } from "./helpers/visit.js";
 import type { AddressPolicy } from "../src/safety/resolve.js";
 
 const DEMO_DIR = join(import.meta.dirname, "..", "..", "demo");
@@ -297,7 +297,8 @@ describe("demo site: what a browser sees, page by page", () => {
 describe("demo site: the scanner can open it", () => {
   const policy = (): AddressPolicy => ({
     isPublicAddress: (ip) => ip === "127.0.0.1",
-    allowedPorts: [port],
+    // Like production, the standard web ports are allowed too, so the demo's off-site link is looked up, not refused.
+    allowedPorts: [port, 80, 443],
   });
 
   it("loads the home page through the guard and returns a screenshot", async () => {

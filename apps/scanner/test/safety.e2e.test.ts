@@ -11,7 +11,7 @@ import net from "node:net";
 import { chromium } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { launchContained, type LogLevel } from "../src/scan/browser.js";
-import { visitStartPage } from "../src/scan/visit.js";
+import { visitStartPage } from "./helpers/visit.js";
 import { GUARD_HEADER, startEgressProxy } from "../src/safety/egress-proxy.js";
 import {
   PRODUCTION_POLICY,

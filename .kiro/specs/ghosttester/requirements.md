@@ -93,6 +93,8 @@ Acceptance criteria:
 4. WHEN an external link returns 404, 410, 5xx, or fails to connect or resolve, the system SHALL create a `broken_link` finding with severity `medium`.
 5. The system SHALL NOT report external links that return 401, 403, 429 or 999, because those usually mean access control or bot protection.
 6. A broken-link finding SHALL name the page where the link was found, the link text, the target URL and the status.
+7. The scanner SHALL NOT request, as a page or as a link to check, any URL that looks like an action, such as `/logout`, `/delete/12`, `/checkout` or `?action=remove`, and SHALL say in the scan log how many links it skipped for that reason.
+8. A linked page that answers 4xx or 5xx SHALL be reported once, as a broken link, and SHALL NOT use up one of the pages the scan may visit.
 
 ### 6. Detect console errors
 
@@ -109,7 +111,7 @@ Acceptance criteria:
 2. Severity SHALL be: `high` for same-site script, stylesheet, `fetch` and `xhr`; `medium` for other same-site resources (image, font, media); `low` for third-party requests.
 3. The system SHALL ignore requests the ghost aborted itself, and cancelled navigations (`net::ERR_ABORTED`).
 4. The system SHALL merge identical failures (method, URL without query, status) into one finding with an occurrence count.
-5. WHEN the start page itself fails to load or returns 4xx/5xx, the system SHALL create a `page_load_failed` finding with severity `critical`, end the scan with `stopReason: "start_page_failed"`, and still return a report.
+5. WHEN the start page answers 4xx or 5xx, the system SHALL create a `page_load_failed` finding with severity `critical` and a screenshot of that page, end the scan with `stopReason: "start_page_failed"`, and still return a report. WHEN the start page cannot be reached at all (a refused connection, a TLS error), the scan SHALL fail with `load_failed` and a plain message, because there is no page to take a screenshot of.
 
 ### 8. Detect buttons that do nothing (OPTIONAL, built last)
 

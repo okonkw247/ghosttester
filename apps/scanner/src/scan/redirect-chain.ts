@@ -28,6 +28,11 @@ export interface RedirectChainOptions {
   hopTimeoutMs?: number;
   /** Abort the whole chain, for example when the scan deadline passes. */
   signal?: AbortSignal;
+  /**
+   * Host of the site being scanned. A redirect that leaves this site is refused. Defaults to the host of the URL
+   * the chain starts from, which is right for the start page. Later pages pass the start page's host.
+   */
+  siteHost?: string;
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -86,7 +91,7 @@ export async function followRedirects(
           message: "The site redirected to an address that is not http or https.",
         };
       }
-      if (!isSameSite(next.hostname, start.hostname)) {
+      if (!isSameSite(next.hostname, options.siteHost ?? start.hostname)) {
         return {
           ok: false,
           code: "redirected_off_site",

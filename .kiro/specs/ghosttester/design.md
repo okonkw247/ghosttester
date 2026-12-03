@@ -225,52 +225,64 @@ Known limitation: a server that redirects off-site only for the browser, and not
 - **Render's proxy chain is not documented well enough to guess.** One source says Render sets the first `X-Forwarded-For` entry to the real client, another says Cloudflare sits in front and `True-Client-IP` carries it. Too few trusted hops makes every user share one bucket, too many lets a client forge its address. `TRUST_PROXY_HOPS` is therefore a setting, and `smoke.mjs --check-client-ip --spoof` verifies it on the deployed host.
 - A `ScanLock` allows one running scan. Acquired in the POST handler after validation, released by the runner in `.finally(release)` whatever the outcome, or by the handler if starting throws.
 
-### 4.6 `scan/runner.ts` [Must]
+### 4.6 The scan: `session.ts`, `page-load.ts`, `scan-site.ts` and `runner.ts` [Must]
 
-Owns one scan's lifecycle and writes to the store through `ctx.log(level, msg)` and `ctx.setProgress(...)`.
+`runner.ts` owns one scan's lifecycle in the store: log lines, progress, screenshots, and the final report or failure. It calls `scanSite`, the only crawl, and always releases the scan lock. The crawl is three small modules:
+
+- `session.ts` owns what one scan shares: the egress guard, the single deadline timer and the browser. The browser is created on demand and `closeBrowser()` is memoized, so every caller waits for the same shutdown. This matters: without it a scan could return while Chromium was still closing after a timeout, and the next scan would hit `BrowserBusyError`. A test caught this.
+- `page-load.ts` loads one page inside `withPage`, watches it while it is open and returns plain data: status, screenshot, links, and what it logged. Nothing here clicks, types or submits.
+- `scan-site.ts` runs the crawl.
 
 ```
-start(url) ->
-  proxy = createEgressProxy(policy); browser = launch(via proxy)
-  context = createContainedContext()
-  deadline = now + SCAN_TIMEOUT_MS   (AbortSignal passed to every step)
-  attach listeners (console, pageerror, requestfailed, response)
-  followRedirects(start page) through the guard (4.4a)
-  visit start page
-     failure -> page_load_failed (critical), stop "start_page_failed"
-     off-site redirect -> status failed, error redirected_off_site
-  plan pages from same-site links on the start page
-  for each page (up to MAX_PAGES): followRedirects, load, base screenshot, collect links
-       [Optional, Task 10] run explorer with per-page click budget
-  run link checker on collected links
-  build findings -> dedupe -> score -> prompts -> report
-  finally: close context, browser, proxy; release lock
+scanSite(url):
+  openSession: parseTarget, start the egress guard, start the deadline
+  preflight(start page)              redirects followed through the guard, off-site refused
+  launch the browser
+  load the start page                status >= 400 -> page_load_failed (critical), stop
+  plan up to MAX_PAGES - 1 pages from the start page's same-site links
+  for each planned page:             one at a time, closed after use
+     preflight(page)                 off-site or >= 400 -> skipped, the link check reports a 404
+     load the page, screenshot, collect events and links
+  CLOSE THE BROWSER                  the link check needs none, so Chromium's memory is freed
+  check the links found              up to 100, HEAD then GET, 4 at a time, 8 s each
+  build findings: merge duplicates, add title, steps and expected text, sort
 ```
 
-The overall deadline is one timer inside `visitStartPage` that covers the redirect preflight, the browser launch, the page load and the screenshot. When it fires it aborts the preflight and closes the browser and the guard together, and the visit reports `timeout`. Tested with a fixture route that never answers. On abort the runner stops cleanly, builds a report from what it has, and sets `stopReason: "timeout"`.
+**Deadline.** One timer covers everything. When it fires it aborts every pending request and closes the browser and the guard together. If the start page has loaded, the scan returns what it has with `stopReason: "timeout"` and `completed: false`. If it has not, the scan fails with `timeout`, because there is nothing to report.
 
-Page selection: same-site `<a href>` in DOM order, links inside `nav`, `header` and `[role=navigation]` first, skipping file extensions and denylisted paths (`/logout`, `/signout`, `/cart`, `/checkout`, `/delete`), up to `MAX_PAGES - 1` more pages. `MAX_PAGES` defaults to 2 and cannot exceed 5.
+**Start page that cannot be reached.** A start page that answers 4xx or 5xx is a `page_load_failed` finding with a screenshot of the error page (requirement 7.5). A start page that cannot be reached at all, such as a refused connection or a TLS error, fails the scan with `load_failed` and a plain message instead. There is no page to screenshot, and every finding needs a screenshot.
 
-A visited non-start page that returns 4xx/5xx becomes a `broken_link` finding with the same dedupe key the link checker uses, so it appears once. The scan carries on.
+**Page selection** (`planPages`): same-site links from the start page, never a file (`.pdf`, `.zip`, images, media), never a URL that looks like an action (see 4.6a), never the start page again. Navigation links (`nav`, `header`, `[role=navigation]`) come first, each group in page order. URLs that differ only by fragment, trailing slash or tracking parameters are one page. At most `MAX_PAGES - 1` pages are planned, and `MAX_PAGES` defaults to 2 and cannot exceed 5.
 
-Page load: `goto(url, { waitUntil: "load", timeout: 15000 })`, then wait for `networkidle` up to 3 s (best effort).
+**A linked page that answers 4xx or 5xx is not opened.** The redirect preflight already fetched it, so the scan skips it without spending a page of the budget, and the link check reports it once as a broken link. The original design opened it and merged two findings, which double-counted occurrences.
+
+**Page load:** `goto(url, { waitUntil: "load", timeout: 15000 })`, then wait for `networkidle` up to 3 s (best effort), extract links, screenshot, close. What the page returns when asked for its links is validated (`parseRawLinks`), because a page's own scripts can change what the DOM returns.
+
+### 4.6a Action URLs [Safety]
+
+`safety/action-url.ts` recognises URLs that look like actions: `/logout`, `/account/delete/12`, `/checkout`, `?action=remove`, matched on whole words so `/orders` and `/deleted-items` pass. Some sites perform an action on a plain GET, so the scanner never requests such a URL: not as a page to visit, and not as a link to check. When links are skipped for this reason the log says how many. This is the URL counterpart of the click denylist in safety rule 1.
 
 ### 4.7 `scan/link-checker.ts` [Must]
 
-`undici` with a `ProxyAgent` pointing at the egress guard. Concurrency 4, 8 s timeout, `HEAD` then `GET` fallback (with `Range: bytes=0-0`), manual redirect following up to 5 hops, 100-link cap. Classification follows requirement 5. Records the page where each link was found and its text.
+`undici` with a `ProxyAgent` pointing at the egress guard, so the guard's address rules apply to every link. Concurrency 4, 8 s per request, `HEAD` then one `GET` (with `Range: bytes=0-0`) when HEAD returns 405, 501 or a connection error, up to 5 redirects with each hop re-checked. The body is never read. Only HEAD and GET are ever sent, enforced by a test of the source.
+
+Each link ends in one of five outcomes: `ok`, `status` (a final answer of 400 or more), `failed` (the name did not resolve, the connection failed, or the redirects never ended), `blocked` (the guard refused, which is the scanner's rule and never a finding) and `unverified` (timed out or out of time, never a finding). Links are checked same-site first, then external, and the list is capped at 100.
+
+For a plain `http://` link the guard answers with its own 403 or 502 and the marker header, and for `https://` the tunnel fails, so the checker uses the guard's own record of which hosts it refused or could not resolve to tell a broken link from a refused one. A guard 502 also counts as a connection error for the HEAD to GET retry. A test found that this only worked for `https://` links at first.
 
 ### 4.8 `scan/detectors.ts` [Must]
 
-Pure functions turning raw events into candidate findings:
+Pure functions turning raw events into candidate findings. The page loader records only what could matter, as small plain data, capped at 100 events of each kind per page.
 
-- `fromConsole(msg)`: `type === "error"`, drops "Failed to load resource" text, records `location`.
-- `fromPageError(err)`: message plus first 5 stack frames.
-- `fromRequestFailure(req)` and `fromResponse(res)`: severity matrix from requirement 7. Third-party means a different site from the target. Main-frame document requests are ignored here; the runner handles page loads (start page gives `page_load_failed`, other pages give `broken_link`).
-- `fromLinkResult(r)`.
-- `fromDeadButton(d)` [Optional].
+- `fromConsole`: `console.error` becomes a medium `console_error`. A message starting `Failed to load resource` is dropped, because the request detectors report that failure.
+- `fromPageError`: an uncaught error or unhandled rejection becomes a high `page_error` with the message and the first five stack frames. The key includes the first frame, so two errors with the same text but a different origin stay separate.
+- `fromBadResponse` and `fromFailedRequest`: the severity matrix of requirement 7. Aborts by the scanner (`ERR_ABORTED`, `ERR_BLOCKED_BY_CLIENT`) are ignored. So is anything the egress guard produced, because that is the scanner's rule and not the site's fault. The main page's own document is never passed in; the page loader reports it.
+- `fromLinkResult`: requirement 5. Same-site: any 4xx or 5xx is high. External: only 404, 410, 5xx or a failure to connect is medium, and 401, 403, 429 and 999 are never reported.
+- `fromStartPageStatus`: requirement 7.5.
 
-### 4.9 `report/dedupe.ts`, `report/score.ts`, `report/fix-prompt.ts` (pure) [Must]
+### 4.9 `report/findings.ts` (task 5), `report/score.ts` and `report/fix-prompt.ts` (task 7) (pure) [Must]
 
+- **`report/findings.ts` (done in task 5):** merges candidates with the same key, adds the title, numbered steps and expected text per kind, gives each finding a stable id (a hash of its key), and sorts most severe first, then most frequent. Every string that came from the site is cleaned by `report/sanitize.ts` first: control characters and line breaks removed, length capped, and a query string never shown in a title. The fix prompt stays empty until task 7.
 - **Dedupe key:** `kind + normalised message + source location` for console and page errors, `kind + method + URL without query + status` for requests, `kind + target URL + status` for links, `kind + page + selector` for buttons. Occurrences are summed.
 - **Score:** requirement 10. `formula` is `"100 - (20 x critical + 10 x high + 4 x medium + 1 x low), minimum 0"`.
 - **Fix prompt template:**
@@ -322,11 +334,11 @@ Expected-behaviour text per kind:
 
 ### 4.11 Progress calculation [Must]
 
-`percent = round(10 + 90 × (0.6 × pagesDone/pagesPlanned + 0.4 × linksDone/linksPlanned))`, never lower than the previous value, capped at 99 until status is `done`. `pagesPlanned` starts at `MAX_PAGES` and shrinks to the real plan, so a small site still reaches the end. Task 10 changes the weights to 0.5 pages, 0.3 links, 0.2 clicks.
+`computePercent` in `scan/progress.ts`: `10 + 90 x (0.6 x pagesDone/pagesPlanned + 0.4 x linksDone/linksPlanned)`, rounded, from 10 to 99. `pagesPlanned` starts at `MAX_PAGES` and shrinks to the real plan once the start page's links are known. `linksPlanned` is unknown until the pages are done, and a link list of zero counts as a finished link check. The store keeps the percentage from ever going down when an estimate shrinks, and only `complete()` sets 100. Task 10 changes the weights to 0.5 pages, 0.3 links, 0.2 clicks.
 
 ### 4.12 Screenshots [Must, highlight Optional]
 
-`page.screenshot({ type: "jpeg", quality: 60 })` at 1280x720, never full-page. One base screenshot per visited page. Findings reference the base screenshot of the page where they occurred. After 25 shots, no more are taken and findings reuse the page's base shot. `latestScreenshotId` updates after each capture.
+`page.screenshot({ type: "jpeg", quality: 60 })` at 1280x720, never full-page. One screenshot per visited page, stored the moment it is taken, so `latestScreenshotId` moves forward during the scan and the scan holds no image afterwards. A finding refers to the screenshot of the page where it happened. A broken link refers to the page the link was found on. After 25 shots, no more are taken and findings reuse the page's base shot. `latestScreenshotId` updates after each capture.
 
 **[Optional, Task 11]** For element findings: scroll the element into view, apply `outline: 3px solid #ff5c7a`, capture, remove the outline. If the element is not visible, fall back to the base screenshot.
 

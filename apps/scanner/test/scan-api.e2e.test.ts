@@ -19,6 +19,8 @@ import { createApp } from "../src/server.js";
 import { ScanStore } from "../src/store/scan-store.js";
 import type { ScanSnapshot } from "../src/types.js";
 import { startFixture, type Fixture } from "./fixtures/site.js";
+import { startStaticServer, type StaticServer } from "./helpers/static-server.js";
+import { join } from "node:path";
 
 const v4 = (address: string): ResolvedAddress => ({ address, family: 4 });
 const ORIGIN = "https://app.example.com";
@@ -170,9 +172,15 @@ describe("a successful scan, over HTTP", () => {
       scanId: id,
       completed: true,
       stopReason: "finished",
-      stats: { pages: 1, clicks: 0, linksChecked: 0 },
+      // The fixture home page links to /about, so the scan visits it and checks that one link.
+      stats: { pages: 2, clicks: 0, linksChecked: 1 },
     });
-    expect(snap.report?.pagesVisited[0]).toBe(site("/"));
+    expect(snap.report?.pagesVisited).toEqual([site("/"), site("/about")]);
+    expect(snap.report?.findings).toEqual([]);
+    expect(snap.report?.score).toMatchObject({
+      label: "pending",
+      counts: { critical: 0, high: 0, medium: 0, low: 0 },
+    });
     expect(snap.log.map((l) => l.message)).toEqual(
       expect.arrayContaining(["The ghost is waking up", "Scan complete"]),
     );
@@ -356,5 +364,88 @@ describe("PRODUCTION policy over HTTP: nothing internal is reachable", () => {
     const res = await post(s.base, { url: "https://example.com/" });
     expect(res.status).toBe(400);
     expect(errorOf(res).code).toBe("consent_required");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("scanning the demo site over HTTP, the way the web app will", () => {
+  let demo: StaticServer;
+  let s: Running;
+  beforeAll(async () => {
+    demo = await startStaticServer(join(import.meta.dirname, "..", "..", "demo"));
+    s = await startScanner({
+      isPublicAddress: (ip) => ip === "127.0.0.1",
+      allowedPorts: [demo.port, 80, 443],
+    });
+  });
+  afterAll(async () => {
+    await s.close();
+    await demo.close();
+  });
+
+  it("polls to done and returns the six planted findings, most severe first, each with a screenshot that can be fetched", async () => {
+    const accepted = await post(s.base, { url: `${demo.origin}/`, consent: true });
+    expect(accepted.status).toBe(202);
+    const snap = await pollUntilFinished(s.base, scanIdOf(accepted), 60_000);
+
+    expect(snap.status).toBe("done");
+    expect(snap.progress.percent).toBe(100);
+    expect(snap.progress.findings).toBe(6);
+    const report = snap.report!;
+    expect(report).toMatchObject({
+      completed: true,
+      stopReason: "finished",
+      stats: { pages: 2, clicks: 0, linksChecked: 6 },
+    });
+    expect(report.pagesVisited.map((u) => new URL(u).pathname)).toEqual(["/", "/features.html"]);
+    expect(report.score.counts).toEqual({ critical: 0, high: 3, medium: 3, low: 0 });
+    expect(report.findings.map((f) => f.severity)).toEqual([
+      "high",
+      "high",
+      "high",
+      "medium",
+      "medium",
+      "medium",
+    ]);
+    expect(report.findings.map((f) => f.kind).sort()).toEqual([
+      "broken_link",
+      "broken_link",
+      "console_error",
+      "failed_request",
+      "failed_request",
+      "page_error",
+    ]);
+
+    // Every screenshot the findings refer to can be fetched as a real JPEG.
+    const ids = new Set(report.findings.map((f) => f.screenshotId));
+    expect(ids.size).toBe(2);
+    for (const id of ids) {
+      const img = await fetch(`${s.base}/api/scans/${scanIdOf(accepted)}/screenshots/${id}.jpg`);
+      expect(img.status, id).toBe(200);
+      expect(img.headers.get("content-type")).toBe("image/jpeg");
+      expect([...Buffer.from(await img.arrayBuffer()).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    }
+    expect(snap.log.map((l) => l.message)).toEqual(
+      expect.arrayContaining(["Checking 6 links", "Found 6 problems", "Scan complete"]),
+    );
+  });
+
+  it("shows live progress while it runs: pages, then the link check, never going backwards", async () => {
+    const accepted = await post(s.base, { url: `${demo.origin}/`, consent: true });
+    const seen = new Set<string>();
+    const percents: number[] = [];
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      const snap = (await (
+        await fetch(`${s.base}/api/scans/${scanIdOf(accepted)}`)
+      ).json()) as ScanSnapshot;
+      seen.add(snap.progress.phase);
+      percents.push(snap.progress.percent);
+      if (snap.status !== "running" || Date.now() > deadline) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(percents).toEqual([...percents].sort((a, b) => a - b));
+    expect(percents.at(-1)).toBe(100);
+    expect(seen.has("visiting") || seen.has("starting")).toBe(true);
   });
 });

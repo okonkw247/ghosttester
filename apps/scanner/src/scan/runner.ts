@@ -1,9 +1,10 @@
+import { countBySeverity } from "../report/findings.js";
 import { log as writeLog } from "../logger.js";
 import type { AddressPolicy } from "../safety/resolve.js";
 import type { ScanStore } from "../store/scan-store.js";
 import type { Report } from "../types.js";
 import type { LogFn } from "./browser.js";
-import { visitStartPage, type VisitDeps, type VisitResult } from "./visit.js";
+import { scanSite, type ScanSiteDeps, type ScanSiteResult } from "./scan-site.js";
 
 export interface Runner {
   /**
@@ -22,8 +23,8 @@ export interface RunnerDeps {
   /** Most pages one scan may open. */
   maxPages: number;
   now?: () => number;
-  /** Replaceable in tests. Defaults to the real browser visit. */
-  visit?: (input: string, deps: VisitDeps) => Promise<VisitResult>;
+  /** Replaceable in tests. Defaults to the real browser scan. */
+  scan?: (input: string, deps: ScanSiteDeps) => Promise<ScanSiteResult>;
 }
 
 /** Failure codes the API shows to the user. Anything else becomes a generic scanner_error. */
@@ -38,17 +39,27 @@ const USER_VISIBLE_CODES = new Set([
 export function createRunner(deps: RunnerDeps): Runner {
   const { store, policy, scanTimeoutMs, maxPages } = deps;
   const now = deps.now ?? Date.now;
-  const visit = deps.visit ?? visitStartPage;
+  const scan = deps.scan ?? scanSite;
 
   async function run(scanId: string, url: string): Promise<void> {
     const startedAt = now();
     const log: LogFn = (level, message) => store.log(scanId, level, message);
 
     store.log(scanId, "info", "The ghost is waking up");
-    store.setProgress(scanId, { percent: 5, phase: "starting", pagesMax: 1 });
+    store.setProgress(scanId, { percent: 5, phase: "starting", pagesMax: maxPages });
 
-    store.setProgress(scanId, { percent: 15, phase: "visiting" });
-    const result = await visit(url, { policy, log, timeoutMs: scanTimeoutMs, maxPages });
+    const result = await scan(url, {
+      policy,
+      log,
+      timeoutMs: scanTimeoutMs,
+      maxPages,
+      saveScreenshot: (image) => {
+        const id = store.addScreenshot(scanId, image);
+        if (id === undefined) log("warn", "Screenshot limit reached");
+        return id;
+      },
+      onProgress: (update) => store.setProgress(scanId, update),
+    });
 
     if (!result.ok) {
       const code = USER_VISIBLE_CODES.has(result.code) ? result.code : "scanner_error";
@@ -57,33 +68,30 @@ export function createRunner(deps: RunnerDeps): Runner {
       return;
     }
 
-    store.setProgress(scanId, { percent: 70, phase: "finishing", pagesDone: 1 });
-    const shotId = store.addScreenshot(scanId, result.screenshot);
-    if (shotId === undefined) store.log(scanId, "warn", "Screenshot limit reached");
-    if (result.status >= 400) {
-      store.log(scanId, "warn", `The start page answered with status ${result.status}`);
+    const counts = countBySeverity(result.findings);
+    const total = result.findings.length;
+    if (result.stopReason === "timeout") {
+      log("warn", "The scan ran out of time, so this report is partial");
     }
+    log(
+      "info",
+      total === 0 ? "No problems found" : `Found ${total} problem${total === 1 ? "" : "s"}`,
+    );
 
-    const finishedAt = now();
     const report: Report = {
       scanId,
       targetUrl: url,
       startedAt: new Date(startedAt).toISOString(),
-      durationMs: finishedAt - startedAt,
-      completed: true,
-      stopReason: "finished",
-      pagesVisited: [result.finalUrl],
-      stats: { pages: 1, clicks: 0, linksChecked: 0 },
-      // Placeholder until task 7 adds the real score and fix prompts. Task 5 adds findings.
-      score: {
-        value: 100,
-        label: "pending",
-        formula: "",
-        counts: { critical: 0, high: 0, medium: 0, low: 0 },
-      },
-      findings: [],
+      durationMs: result.durationMs,
+      completed: result.completed,
+      stopReason: result.stopReason,
+      pagesVisited: result.pagesVisited,
+      stats: { pages: result.pagesVisited.length, clicks: 0, linksChecked: result.linksChecked },
+      // The score and the fix prompts arrive in task 7. Until then the score is marked as pending.
+      score: { value: 0, label: "pending", formula: "", counts },
+      findings: result.findings,
     };
-    store.log(scanId, "info", "Scan complete");
+    log("info", "Scan complete");
     store.complete(scanId, report);
   }
 

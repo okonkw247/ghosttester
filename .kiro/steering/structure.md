@@ -21,7 +21,7 @@ ghosttester/
         config.ts            env parsing
         http/                routes, schemas, rate limits, status snapshot
         safety/              url-validate, ip-policy, egress-proxy, click-policy
-        scan/                runner, crawler, explorer, detectors, screenshots
+        scan/                runner, session, page-load, scan-site, link-checker, detectors, urls, progress, browser
         report/              score, fix-prompt, dedupe
         store/               in-memory scan store with TTL
         types.ts             API contract (mirrored in apps/web/src/lib/types.ts)

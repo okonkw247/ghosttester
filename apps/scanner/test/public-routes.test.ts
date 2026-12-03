@@ -109,8 +109,15 @@ describe("where request data is read", () => {
 });
 
 describe("what can open a browser or a connection", () => {
-  it("only scan/browser.ts imports the browser", () => {
-    expect(filesMatching(/from\s+"playwright"/)).toEqual(["scan/browser.ts"]);
+  it("only scan/browser.ts imports the browser at runtime (other files may import its types)", () => {
+    const runtimeImport = /^import\s+(?!type\b)[^;]*from\s+"playwright"/m;
+    expect(filesMatching(runtimeImport)).toEqual(["scan/browser.ts"]);
+    // A type-only import cannot start a browser, so it is allowed, and it must say so with the `type` keyword.
+    for (const f of sources.filter((x) => x.name !== "scan/browser.ts")) {
+      for (const m of f.text.matchAll(/^import\s+([^;]*)from\s+"playwright"/gm)) {
+        expect(m[1], `${f.name} imports playwright at runtime`).toMatch(/^type\b/);
+      }
+    }
   });
 
   it("the browser module never hands out a raw browser, context or page", () => {
@@ -127,16 +134,27 @@ describe("what can open a browser or a connection", () => {
     expect(text).toMatch(/await page\.close\(\)/);
   });
 
-  it("only visit.ts launches the contained browser", () => {
+  it("only the session launches the contained browser", () => {
     expect(filesMatching(/\blaunchContained\(/).filter((n) => n !== "scan/browser.ts")).toEqual([
-      "scan/visit.ts",
+      "scan/session.ts",
     ]);
   });
 
-  it("only the runner calls visitStartPage", () => {
-    expect(filesMatching(/\bvisitStartPage\b/).filter((n) => n !== "scan/visit.ts")).toEqual([
+  it("only scanSite opens a session, and only the runner calls scanSite", () => {
+    expect(filesMatching(/\bopenSession\(/).filter((n) => n !== "scan/session.ts")).toEqual([
+      "scan/scan-site.ts",
+    ]);
+    expect(filesMatching(/\bscanSite\b/).filter((n) => n !== "scan/scan-site.ts")).toEqual([
       "scan/runner.ts",
     ]);
+  });
+
+  it("pages are opened only through withPage, and only the page loader asks for one", () => {
+    expect(filesMatching(/\.withPage\(/).filter((n) => n !== "scan/browser.ts")).toEqual([
+      "scan/page-load.ts",
+    ]);
+    expect(filesMatching(/\.newPage\(/)).toEqual(["scan/browser.ts"]);
+    expect(filesMatching(/\.newContext\(/)).toEqual(["scan/browser.ts"]);
   });
 
   it("only the scan route starts a scan", () => {
@@ -148,6 +166,7 @@ describe("what can open a browser or a connection", () => {
       "safety/egress-proxy.ts", // the guard itself
       "safety/resolve.ts", // DNS for the guard and for the pre-flight check
       "scan/redirect-chain.ts", // undici through the guard
+      "scan/link-checker.ts", // undici through the guard
     ]);
     const networkApis =
       /\bnet\.connect\b|\bnet\.createConnection\b|\bhttps?\.request\b|\bhttps?\.get\b|\bfetch\(|from\s+"undici"|from\s+"node:dns|from\s+"node:tls"|from\s+"node:dgram"|\bchild_process\b/;
@@ -155,9 +174,29 @@ describe("what can open a browser or a connection", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the redirect preflight always goes through a proxy dispatcher", () => {
-    expect(file("scan/redirect-chain.ts").text).toMatch(/new ProxyAgent\(/);
-    expect(file("scan/redirect-chain.ts").text).toMatch(/dispatcher/);
+  it("the redirect preflight and the link checker always go through a proxy dispatcher", () => {
+    for (const name of ["scan/redirect-chain.ts", "scan/link-checker.ts"]) {
+      expect(file(name).text, name).toMatch(/new ProxyAgent\(/);
+      expect(file(name).text, name).toMatch(/dispatcher/);
+      // The proxy address always comes from the session's own guard, never from outside.
+      expect(file(name).text, name).not.toMatch(
+        /\bfetch\(|new Agent\(|http\.request|https\.request/,
+      );
+    }
+  });
+
+  it("the link checker sends only HEAD and GET, never a body", () => {
+    const text = file("scan/link-checker.ts").text;
+    const methods = [...text.matchAll(/method\s*[:=]\s*"([A-Z]+)"/g)].map((m) => m[1]);
+    expect(new Set(methods)).toEqual(new Set(["HEAD", "GET"]));
+    expect(text).not.toMatch(/\bbody\s*:/);
+  });
+
+  it("the crawl and link check never visit a URL without the action filter", () => {
+    expect(file("scan/urls.ts").text).toMatch(/isActionUrl\(url\)/); // planPages
+    expect(file("scan/urls.ts").text).toMatch(/!isActionUrl\(t\.url\)/); // LinkCollector.select
+    expect(file("scan/scan-site.ts").text).toMatch(/planPages\(/);
+    expect(file("scan/scan-site.ts").text).toMatch(/\.select\(MAX_LINKS\)/);
   });
 
   it("nothing clicks, types or submits yet (that is the optional dead-button task)", () => {

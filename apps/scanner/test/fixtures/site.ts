@@ -14,6 +14,8 @@ export interface Fixture {
   portB: number;
   hitsA: Map<string, number>;
   hitsB: Map<string, number>;
+  /** The HTTP method of every request server B received, in order. */
+  methodsB: string[];
   countA(path: string): number;
   totalB(): number;
   close(): Promise<void>;
@@ -28,6 +30,7 @@ function html(body: string, head = ""): string {
 export async function startFixture(): Promise<Fixture> {
   const hitsA = new Map<string, number>();
   const hitsB = new Map<string, number>();
+  const methodsB: string[] = [];
   let portA = 0;
   let portB = 0;
 
@@ -37,6 +40,7 @@ export async function startFixture(): Promise<Fixture> {
 
   const serverB = http.createServer((req, res) => {
     bump(hitsB, new URL(req.url ?? "/", "http://x").pathname);
+    methodsB.push(req.method ?? "");
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end(html("<h1>FORBIDDEN TARGET REACHED</h1>"));
   });
@@ -52,6 +56,13 @@ export async function startFixture(): Promise<Fixture> {
       res.writeHead(302, { Location: location });
       res.end();
     };
+
+    if (path.startsWith("/n/")) return send(html("<h1>n</h1>"));
+    if (path.startsWith("/slow-link/")) {
+      // Answers after 400 ms, so 8 links at 4 at a time keep the link check busy for about a second.
+      setTimeout(() => send(html("<h1>Slow link</h1>")), 400);
+      return;
+    }
 
     switch (path) {
       case "/":
@@ -99,6 +110,53 @@ export async function startFixture(): Promise<Fixture> {
             `<h1>Images</h1><img id="ok" src="/pixel" alt=""><img id="gone" src="/missing.png" alt="">`,
           ),
         );
+      case "/slow-links":
+        // Links the checker has to wait for, so the link-check phase lasts long enough to watch.
+        return send(
+          html(
+            `<h1>Slow links</h1>` +
+              Array.from({ length: 8 }, (_, i) => `<a href="/slow-link/${i}">slow ${i}</a>`).join(
+                " ",
+              ),
+          ),
+        );
+      case "/with-error":
+        // Has a problem of its own, and links to a page that never answers.
+        return send(
+          html(
+            `<h1>With error</h1><script>console.error("fixture: planted error");</script>` +
+              `<nav><a href="/hang">Slow page</a></nav>`,
+          ),
+        );
+      case "/broken-start":
+        return send(html(`<h1>Broken</h1><a href="/about">About</a>`), 503);
+      case "/action-links":
+        // None of these may ever be requested by the scanner.
+        return send(
+          html(
+            `<h1>Actions</h1>` +
+              `<nav><a href="/logout">Log out</a> <a href="/account/delete/12">Delete</a> <a href="/checkout">Checkout</a></nav>` +
+              `<a href="/about">Fine page</a> <a href="/about?utm_source=x">Same page</a>`,
+          ),
+        );
+      case "/logout":
+      case "/account/delete/12":
+      case "/checkout":
+        // Reaching one of these is a safety failure. The count is checked by the tests.
+        return send(html("<h1>ACTION PERFORMED</h1>"));
+      case "/many-links":
+        return send(
+          html(
+            `<h1>Many</h1>` +
+              Array.from({ length: 130 }, (_, i) => `<a href="/n/${i}">n${i}</a>`).join(" "),
+          ),
+        );
+      case "/offsite-links":
+        return send(
+          html(
+            `<h1>Links</h1><nav><a href="/redirect-other-site">Elsewhere</a> <a href="/about">About</a></nav>`,
+          ),
+        );
       case "/rebind":
         return send(html(`<h1>Rebind</h1><img src="/pixel" alt="">`));
       case "/pixel":
@@ -126,6 +184,7 @@ export async function startFixture(): Promise<Fixture> {
     portB,
     hitsA,
     hitsB,
+    methodsB,
     countA: (path) => hitsA.get(path) ?? 0,
     totalB: () => [...hitsB.values()].reduce((a, b) => a + b, 0),
     close: async () => {
