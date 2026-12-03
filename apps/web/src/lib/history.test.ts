@@ -157,6 +157,17 @@ describe("loadScans with bad data", () => {
   });
 });
 
+describe("long addresses", () => {
+  it("keeps a long address whole, so a rescan of it still finds the earlier scan", () => {
+    const long = `https://site.test/${"segment/".repeat(200)}?token=${"x".repeat(300)}`;
+    expect(long.length).toBeGreaterThan(1900);
+    const earlier = scan(1, { targetUrl: long, pagesVisited: [long] });
+    saveScan(earlier, storage);
+    expect(loadScans(storage)[0]?.targetUrl).toBe(long);
+    expect(findPrevious(scan(2, { targetUrl: long }), loadScans(storage))?.scanId).toBe("scan1");
+  });
+});
+
 describe("storage that fails", () => {
   it("reads nothing when getItem throws", () => {
     const broken = {

@@ -31,7 +31,7 @@ export function FindingCard({
       className={`rounded-2xl border border-l-4 border-border ${sev.border} bg-surface p-4`}
       data-severity={finding.severity}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tracking-wide uppercase">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[13px] tracking-wide uppercase">
         <span className={`${sev.text} font-semibold`}>{sev.word}</span>
         {status ? (
           <span className="rounded border border-ghost px-1.5 py-0.5 text-ghost">
@@ -45,17 +45,17 @@ export function FindingCard({
           <span className="text-muted">× {finding.occurrences}</span>
         ) : null}
       </div>
-      <h3 className="mt-2 font-semibold break-words">{finding.title}</h3>
+      <h3 className="mt-2 font-semibold wrap-anywhere">{finding.title}</h3>
       <p className="mt-1 font-mono text-sm break-all text-muted">{pagePath(finding.pageUrl)}</p>
       {errorLine ? (
-        <p className="mt-2 rounded-lg bg-bg px-3 py-2 font-mono text-xs break-words text-text">
+        <p className="mt-2 rounded-lg bg-bg px-3 py-2 font-mono text-[13px] wrap-anywhere text-text">
           {errorLine}
         </p>
       ) : null}
 
       <div className="mt-3">
         <h4 className="text-sm font-semibold">What this means for visitors</h4>
-        <p className="mt-1 text-sm break-words text-muted">{visitorImpact(finding)}</p>
+        <p className="mt-1 text-sm wrap-anywhere text-muted">{visitorImpact(finding)}</p>
       </div>
 
       <details className="group mt-3">
@@ -77,7 +77,7 @@ export function FindingCard({
           {finding.steps.length > 0 ? (
             <div>
               <h4 className="text-sm font-semibold">Steps to reproduce</h4>
-              <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm break-words text-muted">
+              <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm wrap-anywhere text-muted">
                 {finding.steps.map((step, i) => (
                   <li key={i}>{step}</li>
                 ))}
@@ -87,7 +87,7 @@ export function FindingCard({
           {finding.expected ? (
             <div>
               <h4 className="text-sm font-semibold">Expected</h4>
-              <p className="mt-1 text-sm break-words text-muted">{finding.expected}</p>
+              <p className="mt-1 text-sm wrap-anywhere text-muted">{finding.expected}</p>
             </div>
           ) : null}
         </div>

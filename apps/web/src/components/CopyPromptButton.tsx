@@ -63,7 +63,7 @@ export function CopyPromptButton({ prompt }: { prompt: string }) {
             rows={10}
             aria-label="Fix prompt"
             onFocus={(e) => e.currentTarget.select()}
-            className="min-h-40 w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs text-text"
+            className="min-h-40 w-full rounded-lg border border-border bg-bg p-3 font-mono text-[13px] text-text"
           />
         </div>
       ) : null}

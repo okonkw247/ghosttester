@@ -18,7 +18,7 @@ export function ErrorPanel({
     >
       <GhostSvg sleepy className="h-14 w-12 opacity-80" />
       <h1 className="text-xl font-semibold">{title}</h1>
-      <p className="text-muted break-words">{message}</p>
+      <p className="text-muted wrap-anywhere">{message}</p>
       {children ? (
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-center">{children}</div>
       ) : null}

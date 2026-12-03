@@ -32,7 +32,7 @@ export function LogPanel({ lines }: { lines: LogLine[] }) {
       {lines.map((line) => {
         const word = LOG_LEVEL_WORD[line.level];
         return (
-          <p key={line.seq} className="break-words">
+          <p key={line.seq} className="wrap-anywhere">
             <span className="text-muted">[{formatClock(line.ts)}] </span>
             {word ? (
               <span className={line.level === "block" ? "text-sev-critical" : "text-sev-medium"}>

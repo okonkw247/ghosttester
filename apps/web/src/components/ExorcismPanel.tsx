@@ -22,12 +22,12 @@ function Row({
     <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3">
       {children}
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-3 font-mono text-xs tracking-wide uppercase">
+        <div className="flex flex-wrap items-center gap-x-3 font-mono text-[13px] tracking-wide uppercase">
           <span className="font-semibold text-ghost">{tag}</span>
           <span className={sev.text}>{sev.word}</span>
         </div>
-        <p className="mt-1 text-sm font-semibold break-words">{finding.title}</p>
-        <p className="font-mono text-xs break-all text-muted">{pagePath(finding.pageUrl)}</p>
+        <p className="mt-1 text-sm font-semibold wrap-anywhere">{finding.title}</p>
+        <p className="font-mono text-[13px] break-all text-muted">{pagePath(finding.pageUrl)}</p>
       </div>
     </div>
   );

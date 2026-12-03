@@ -144,7 +144,7 @@ export function HomeScreen({ initialUrl = "" }: { initialUrl?: string }) {
           <p
             id="form-error"
             role="alert"
-            className="mt-6 w-full rounded-2xl border border-sev-critical bg-surface p-4 text-left text-sm break-words"
+            className="mt-6 w-full rounded-2xl border border-sev-critical bg-surface p-4 text-left text-sm wrap-anywhere"
           >
             {error}
           </p>
