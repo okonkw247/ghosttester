@@ -1,0 +1,120 @@
+:root {
+  --bg: #0a0b0f;
+  --surface: #12141b;
+  --border: #272b38;
+  --text: #e8eaf0;
+  --muted: #9097aa;
+  --ghost: #6dffb4;
+  --spirit: #a78bfa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+}
+
+.banner {
+  background: var(--spirit);
+  color: #120a24;
+  padding: 0.6rem 1rem;
+  text-align: center;
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  color: var(--ghost);
+  font-weight: 700;
+  font-size: 1.25rem;
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+a {
+  color: var(--spirit);
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1,
+h2 {
+  line-height: 1.2;
+}
+
+h1 {
+  color: var(--ghost);
+}
+
+.lead {
+  font-size: 1.15rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem 1.25rem;
+  margin-top: 1.5rem;
+}
+
+button {
+  min-height: 44px;
+  margin: 0.25rem 0.25rem 0.25rem 0;
+  padding: 0.5rem 1rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--ghost);
+  border-radius: 0.5rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--ghost);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none;
+}
+
+.mascot {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.site-footer {
+  padding: 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  text-align: center;
+}

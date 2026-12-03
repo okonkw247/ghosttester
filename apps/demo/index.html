@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Ghost Pantry: a deliberately broken demo site</title>
+    <!-- An inline icon, so browsers never ask for /favicon.ico and add a bug that is not on the list. -->
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <div class="banner" role="note">
+      <strong>Deliberately broken.</strong> This is a demo site for GhostTester. Every bug on it is
+      planted on purpose, so please do not report them.
+    </div>
+
+    <header class="site-header">
+      <a class="brand" href="/">Ghost Pantry</a>
+      <nav aria-label="Main">
+        <a href="/features.html">Features</a>
+        <a href="/about.html">About</a>
+        <a href="/contact.html">Contact</a>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Ghost Pantry</h1>
+      <p class="lead">Spooky snacks, delivered to your haunted house.</p>
+
+      <section aria-labelledby="deals">
+        <h2 id="deals">This week</h2>
+        <ul>
+          <li>Pumpkin soup, half price</li>
+          <li>Cobweb candy floss, two for one</li>
+          <li>Midnight toast, always free</li>
+        </ul>
+        <p>
+          <!-- DELIBERATE BUG 1: this page does not exist, so the link returns 404. -->
+          <a href="/pricing-old.html">See our old pricing</a>
+        </p>
+        <p>
+          <!-- DELIBERATE BUG 2: this host can never resolve (.invalid is reserved), so the link is dead. -->
+          <a href="https://ghosttester-demo-gone.invalid/">Visit our partner bakery</a>
+        </p>
+      </section>
+
+      <section aria-labelledby="buttons">
+        <h2 id="buttons">Buttons</h2>
+        <p class="muted">
+          These are for the optional dead-button check. None of them does anything beyond changing
+          text on this page, and none sends a request.
+        </p>
+        <p>
+          <button type="button" id="save-draft">Save draft</button>
+          <button
+            type="button"
+            id="toggle-menu"
+            aria-expanded="false"
+            aria-controls="extra-menu"
+          >
+            Show menu
+          </button>
+          <button type="button" id="delete-account">Delete account</button>
+          <button type="button" id="log-out">Log out</button>
+        </p>
+        <ul id="extra-menu" hidden>
+          <li>Ghost pepper chips</li>
+          <li>Spirit lemonade</li>
+        </ul>
+        <p id="status" role="status" class="muted"></p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Ghost Pantry is not a real shop. GhostTester demo site.</p>
+    </footer>
+
+    <script src="/js/home.js"></script>
+  </body>
+</html>

@@ -404,7 +404,8 @@ apps/demo/
   css/style.css
   js/home.js        bugs 3 and 5
   js/features.js    bug 4
-  README.md         bug table and expected report
+  vercel.json       cleanUrls false, trailingSlash false, X-Robots-Tag noindex
+  README.md         bug table, expected report, deploy steps
 ```
 
 Planted bugs and the expected report:
@@ -422,7 +423,7 @@ Expected score from the formula: 3 high and 3 medium give `100 - (30 + 12) = 58`
 
 For the optional Task 10 the home page also has a "Save draft" button with an empty handler (should be flagged "possible"), a "Show menu" button that toggles a class (should not), and decoy "Delete account" and "Log out" buttons that only change text on the page. No `<form>` anywhere. `<meta name="robots" content="noindex">` on every page.
 
-Do not add a `vercel.json` rewrite or `cleanUrls` that could turn missing files into 200 responses. Bug 1 depends on a real 404.
+`vercel.json` pins `cleanUrls` and `trailingSlash` to false and has no rewrites or redirects, so a missing file stays a real 404. Bug 1 depends on that. It also adds `X-Robots-Tag: noindex`. The pages use an inline `data:` icon so browsers never request `/favicon.ico`, which would be an unplanned finding. The home page lists Features first in the navigation so the default 2-page scan reaches bugs 4 and 6. A test (`demo-site.e2e.test.ts`) enforces all of this.
 
 ## 7. Docker and deployment
 

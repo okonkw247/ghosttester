@@ -120,10 +120,11 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   Goal: a site you own, at a public URL, with known bugs for testing and the video.
 
-  - [ ] 4.1 Create `apps/demo` as in design section 6: `index.html`, `about.html`, `contact.html`, `features.html`, CSS, two small scripts. Home page banner says the bugs are deliberate. `noindex` on every page. No forms, no `vercel.json` rewrites.
-  - [ ] 4.2 Plant bugs 1 to 6 exactly as in the design table.
-  - [ ] 4.3 Write `apps/demo/README.md`: the bug table, expected findings and severities, expected score (58, "Haunted"), and how to deploy.
-  - [ ] 4.4 Check locally with a plain static file server in the background: each page loads; `/pricing-old.html` returns 404; `/api/featured` returns 404; `/img/missing-ghost.png` returns 404; the browser console shows the two planted errors.
+  - [x] 4.1 Create `apps/demo` as in design section 6: `index.html`, `about.html`, `contact.html`, `features.html`, CSS, two small scripts. Home page banner says the bugs are deliberate. `noindex` on every page. No forms, no `vercel.json` rewrites.
+  - [x] 4.2 Plant bugs 1 to 6 exactly as in the design table.
+  - [x] 4.3 Write `apps/demo/README.md`: the bug table, expected findings and severities, expected score (58, "Haunted"), and how to deploy.
+  - [x] 4.4 Check locally with a plain static file server in the background: each page loads; `/pricing-old.html` returns 404; `/api/featured` returns 404; `/img/missing-ghost.png` returns 404; the browser console shows the two planted errors.
+    Checked with a real browser instead of by eye: `apps/scanner/test/demo-site.e2e.test.ts` (24 tests) serves the folder with Vercel's behaviour, loads every page in Chromium and asserts the exact console errors, page errors and 404s. Every planted bug is present and nothing else is. Seven mutations (fixing a bug, adding an unplanned bug, adding a form, adding an off-site script, reordering the nav) are each caught. The home page links to Features first, so the default 2-page scan reaches all six bugs.
   - [ ] 4.5 [you] Create a second Vercel project from the repo: root directory `apps/demo`, framework "Other", no build command. Turn off Deployment Protection for it. Share the production URL.
   - [ ] 4.6 Verify the **scanner host** can reach it: run a scan of the demo URL against the deployed scanner (visit-only runner is enough) and confirm the screenshot shows the demo home page, not a Vercel login page.
 
@@ -287,6 +288,12 @@ Start only after task 9 is done and you say go. Each one can be skipped without 
   _Req 15.1_
 
 ---
+
+## Known issues
+
+| Issue | Impact | Status |
+|---|---|---|
+| A scan log on Render can show `[block] Refused connection to (malformed) (malformed request)` before "Opening ...". Found on the deployed smoke test of `e778009`. The guard's filter ignores connection resets and half-sent requests, and the line does not appear locally under Node 22 or Node 26 (the Render image runs Node 26), in 20 unit tests or in 9 real scans. Something in the Render environment still sends the guard bytes that Node's HTTP parser rejects. | Cosmetic. Scans complete normally, and nothing is blocked by it. The text is misleading because nothing was refused. | Open, deliberately not worked on. If it needs fixing later, the first step is to log the parser's error code (for example `HPE_INVALID_METHOD`) with the event, so the next deploy shows the cause. |
 
 ## Things only you can do
 
