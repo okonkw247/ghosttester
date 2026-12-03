@@ -4,7 +4,7 @@ Work one top-level task at a time, in order. Each task ends with **Verify** (run
 
 **Branches and deploys (solo project):** work happens on a feature branch. Once a task's tests pass, it is committed and merged into `main`, and `main` is pushed. Render deploys from `main`. Task 1 is pre-authorised for this. For later tasks I ask before merging, because every merge to `main` deploys to the public server (see `steering/workflow.md`).
 
-Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first (tasks 1 to 9). Optional tasks (10 to 12) start only after task 9 is done and you say go.
+Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first (tasks 1 to 9). Optional tasks (10 to 12) start only after task 9 is done and you say go. Tasks 10, 11 and 12 were never built (see their status lines).
 
 `_Req x.y_` points to `requirements.md`. `[you]` marks a step only you can do (accounts, dashboards).
 
@@ -24,9 +24,9 @@ Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first 
 | 13 | "What this means for visitors" line on each finding | ADDED | 6, 7 |
 | 14 | Exorcism mode: compare with the previous scan in the browser | ADDED | 6, 7, 13 |
 | 15 | "What the ghost checked" box and README proof section | ADDED | 5, 6, 9 |
-| 10 | Dead-button detection ("possible") | OPTIONAL | 9 |
-| 11 | Element highlight in screenshots | OPTIONAL | 9 |
-| 12 | Visual polish | OPTIONAL | 9 |
+| 10 | Dead-button detection ("possible") | OPTIONAL, **NOT BUILT** (skipped by the owner) | 9 |
+| 11 | Element highlight in screenshots | OPTIONAL, **NOT BUILT** (skipped by the owner) | 9 |
+| 12 | Visual polish | OPTIONAL, **NOT BUILT** (never started) | 9 |
 
 Cutting rule: if time runs short, drop optional tasks, then trim polish inside task 8. Never trim tasks 1 to 3 or the safety checks inside later tasks.
 
@@ -237,7 +237,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 - [x] 9. README, deployment and final end-to-end run — **MUST-HAVE**
 
   - [x] 9.1 README: what it is, screenshot, how it works, safety model, limits, local setup, env vars, deploy to Render and Vercel, the demo site and its expected report, known limitations (bot-protected sites, no clicking unless task 10 is done), licence.
-  - [x] 9.2 Confirm `LICENSE` is MIT with the right holder. Confirm `.gitignore` excludes `.env*` except `.env.example` and does not match `.kiro`.
+  - [x] 9.2 Confirm `LICENSE` is MIT with the right holder. The holder line now reads "Adams Solaris", as given by the owner on 2026-12-03, and the rest of the file is the standard MIT text. Confirm `.gitignore` excludes `.env*` except `.env.example` and does not match `.kiro`.
   - [x] 9.3 Both `.env.example` files complete and matching `config.ts` and `tech.md`.
   - [x] 9.4 [you] Deploy `apps/web` to Vercel (root directory `apps/web`, `NEXT_PUBLIC_SCANNER_URL`). Set `ALLOWED_ORIGINS` on Render to the Vercel URL.
   - [x] 9.5 Deployed end-to-end run: scan the demo site from the live web app, watch the progress, read the report, copy a prompt. Trigger the busy and rate-limit messages once each.
@@ -245,7 +245,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   Results (2026-12-03):
   - 9.1 `README.md` written with live URLs, screenshots in `docs/screenshots/`, limits, the third-party-embed limitation, env vars, Render and Vercel steps, and a link to `docs/kiro-usage.md` (draft). It states the design mockup was made with Claude.
-  - 9.2 `LICENSE` is MIT. Holder line reads "Adams x project_shadow-operator": **owner to confirm this is the right holder.** `.gitignore` ignores `.env` and `.env.*` except `.env.example`, and does not match `.kiro` (`git check-ignore` returns nothing for `.kiro` and both `.env.example` files).
+  - 9.2 `LICENSE` is MIT. Holder line reads "Adams x project_shadow-operator": **owner then gave the holder as "Adams Solaris" and `LICENSE` was changed to match (2026-12-03).** `.gitignore` ignores `.env` and `.env.*` except `.env.example`, and does not match `.kiro` (`git check-ignore` returns nothing for `.kiro` and both `.env.example` files).
   - 9.3 Both `.env.example` files list every variable `config.ts` reads (`RENDER_GIT_COMMIT` is set by Render, so it stays a comment) and match `tech.md`. The scanner example uses `TRUST_PROXY_HOPS=0` for local use, as documented in the file.
   - 9.4 Done by the owner: web app at `https://ghosttester-web.vercel.app`, `NEXT_PUBLIC_SCANNER_URL` set, `ALLOWED_ORIGINS` set on Render.
   - 9.5 Live run in a real browser at 360 px: scan of the demo reached the report with score 58 "Haunted", six cards, no horizontal scroll, "Copy fix prompt" put a full prompt on the clipboard, "Copied" reverted after 2 s. The rate-limit message ("a lot lately... about 52 minutes") was triggered on the live app. **The busy message was checked against a local scanner and web app, not the live ones**: the live hourly allowance had already been used, and the scanner checks the hourly limit before the busy check, so busy could not be reached again for about an hour.
@@ -323,7 +323,9 @@ Start only after task 9 is done and you say go. Each one can be skipped without 
 
 ---
 
-- [ ] 10. Dead-button detection ("possible") — **OPTIONAL**
+- [ ] 10. Dead-button detection ("possible") — **OPTIONAL, NOT BUILT**
+
+  **Status (2026-12-03): not built.** The owner decided to skip this task. No click code exists in the scanner, and the ghost never clicks. Nothing below was started, so every box stays unticked on purpose.
 
   The only task that makes the ghost click. All of requirement 3 applies in full, and clicking stays off until 10.2 to 10.5 pass (requirement 3.8).
 
@@ -345,7 +347,9 @@ Start only after task 9 is done and you say go. Each one can be skipped without 
 
 ---
 
-- [ ] 11. Element highlight in screenshots — **OPTIONAL**
+- [ ] 11. Element highlight in screenshots — **OPTIONAL, NOT BUILT**
+
+  **Status (2026-12-03): not built.** The owner decided to skip this task. Screenshots are the plain page shot, with no outline on the problem element. Design note kept for later: the scanner closes the browser before the link check, so highlighting a broken link needs either a separate evidence-page budget (a change to safety rule 9) or drawing on the saved screenshot from positions recorded during the visit.
 
   - [ ] 11.1 For findings tied to a visible element (broken link, and dead button if task 10 is done): scroll into view, apply a temporary outline, capture, remove it. Fall back to the base shot when the element is hidden.
   - [ ] 11.2 Tests with the fixture: highlighted shot differs from the base shot, hidden element falls back, shot cap still holds.
@@ -359,6 +363,8 @@ Start only after task 9 is done and you say go. Each one can be skipped without 
 ---
 
 - [ ] 12. Visual polish — **OPTIONAL**
+
+  **Status (2026-12-03): not built.** Never started. The visual work that did happen (responsive pass, text size, wrapping) is recorded under tasks 6, 8 and 13 to 15.
 
   - [ ] 12.1 Glow on primary button and score, spacing and type scale refinement, score ring animation, shimmer on progress bar (all disabled under `prefers-reduced-motion`).
   - [ ] 12.2 Ghost illustration details and small touches on the home headline.

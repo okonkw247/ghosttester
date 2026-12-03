@@ -16,6 +16,28 @@ ready-to-paste fix prompt for each problem, with a screenshot, the steps to repr
   <img src="docs/screenshots/report.jpg" alt="Report screen showing the score 58, Haunted" width="240">
 </p>
 
+## Status
+
+Checked on 2026-12-03 against the live deployment.
+
+| Part                                             | State                                                                                                                                                                                                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web app, <https://ghosttester-web.vercel.app>    | **Live** on Vercel, deployed from `main`                                                                                                                                                                                                                             |
+| Scanner, <https://ghosttester.onrender.com>      | **Live** on Render (free instance), commit `93d211c` at the time of writing                                                                                                                                                                                          |
+| Demo site, <https://ghosttester-demo.vercel.app> | **Live** on Vercel, six planted bugs                                                                                                                                                                                                                                 |
+| Live check                                       | A scan of the demo through the live web app gave 58 "Haunted" with six findings, a visitor line on each, and the "What the ghost checked" box. A second scan of the same address in the same browser showed the Exorcism report: 0 banished, 6 still haunting, 0 new |
+
+What is built: scanning with broken-link, console-error, uncaught-error and failed-request detection; the health
+score; fix prompts with a copy button; live progress by polling; the report screen; the plain-English "What this
+means for visitors" line; Exorcism mode; the "What the ghost checked" box.
+
+**What is not built**
+
+- **Dead-button detection** (task 10): not built. The ghost never clicks anything.
+- **Element highlight in screenshots** (task 11): not built. Screenshots are the plain page.
+- **Visual polish** (task 12): never started.
+- There is no feature called "Screen Test". It was never specified or built.
+
 Try it: open the live app, paste `https://ghosttester-demo.vercel.app`, tick the permission box and press
 **Release the ghost**. The expected result is the table in [The demo site](#the-demo-site).
 
@@ -24,7 +46,7 @@ Try it: open the live app, paste `https://ghosttester-demo.vercel.app`, tick the
 
 ## What it finds
 
-Version one has no clicking. The ghost visits pages and watches.
+The ghost visits pages and watches. It never clicks (dead-button detection was not built).
 
 | Finding             | How it is detected                                                                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -132,12 +154,12 @@ Measured on 2026-12-03 from this repository and the live deployment. Reproduce w
 | What                                                 | Result                                                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scanner tests                                        | 1028 pass in 28 files (395 safety unit tests, 134 end-to-end tests that drive a real Chromium)                                                                                                                                                                                                                                                                         |
-| Web tests                                            | 134 pass in 13 files                                                                                                                                                                                                                                                                                                                                                   |
+| Web tests                                            | 149 pass in 15 files                                                                                                                                                                                                                                                                                                                                                   |
 | Safety unit tests                                    | url-validate 127, ip-policy 100, egress-proxy 68, action-url 58, request-policy 24, resolve 14, self-check 4                                                                                                                                                                                                                                                           |
 | Safety end-to-end tests (production address policy)  | 28 pass: a fixture on `127.0.0.1` is refused, Chromium's `<-loopback>` setting is proven, redirects to another site or loopback are stopped, DNS rebinding is refused, a script that navigates off-site or to `file://` is stopped, a WebSocket to loopback does not skip the guard, popups closed, downloads cancelled                                                |
 | Demo site, local end-to-end                          | The default 2-page scan reports exactly the six planted bugs and nothing else. At 1 page it finds 4, at 5 pages the same 6. Only GET and HEAD were sent to the site, zero clicks, never more than the page limit, never more than one Chromium page, no Chromium process left behind                                                                                   |
 | Deployed smoke test (live scanner, commit `c96418f`) | 32 checks, 0 failures: 17 refused inputs (localhost, `127.0.0.1`, the cloud metadata address, `[::1]`, `0x7f.1`, decimal `2130706433`, private ranges, `file://`, `ftp://`, credentials in the URL, port 8443, a missing consent flag, a foreign Origin), CORS for the web app's origin, and a real scan of `https://example.com` that finished with a JPEG screenshot |
-| Live demo scan                                       | Score 58 "Haunted", 3 high and 3 medium findings, a fix prompt on each. 5.7 to 6.2 s on Render in three runs, 1.6 to 2.0 s on a local scanner                                                                                                                                                                                                                          |
+| Live demo scan                                       | Score 58 "Haunted", 3 high and 3 medium findings, a fix prompt on each. 5.7 to 10 s on Render in five runs (10 s was the first run after a quiet spell), 1.6 to 2.0 s on a local scanner                                                                                                                                                                               |
 | Render Free (512 MB)                                 | Cold start after idle 33 s. A fresh Chromium capture took 3.2 s and 4.7 s (two samples)                                                                                                                                                                                                                                                                                |
 | Memory                                               | One browser and one page at a time, pages closed after use, used about 130 MB (18 to 20 percent) less Chromium memory on a three-page crawl                                                                                                                                                                                                                            |
 | Screens                                              | 15 screens checked at 360, 768, 1280 and two landscape phone sizes, with long addresses: 75 combinations with no horizontal overflow, no text under 13 px and no tap target under 44 px                                                                                                                                                                                |
@@ -254,9 +276,15 @@ docs/                  screenshots and the Kiro usage write-up
 ## Built with Kiro
 
 The project was built with Kiro from a spec, steering files and a task list, with safety gates ahead of any feature
-that touches a user-supplied address. The design mockup ("Haunted Terminal") was made with Claude. See the draft
-write-up in [`docs/kiro-usage.md`](docs/kiro-usage.md).
+that touches a user-supplied address. **The design mockup ("Haunted Terminal") was made with Claude.** The write-up
+of what happened, including what went wrong, is in [`docs/kiro-usage.md`](docs/kiro-usage.md).
 
 ## Licence
 
-[MIT](LICENSE).
+[MIT](LICENSE), Copyright (c) 2026 Adams Solaris.
+
+Dependency licences were checked on 2026-12-03: of the 106 production packages, 83 are MIT, 8 Apache-2.0, 6 ISC,
+2 BSD-3-Clause and 1 0BSD. Three other packages are worth knowing about: `geist` (the font) is SIL Open Font
+Licence, `caniuse-lite` (browser data used by the build) is CC-BY-4.0, and the `sharp-libvips` binaries that
+Next.js installs as optional dependencies are LGPL-3.0. The app does not call them directly. `npm audit` reports 0
+vulnerabilities.
