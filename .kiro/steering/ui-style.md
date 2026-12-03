@@ -17,7 +17,7 @@ Dark, haunted, readable. Mobile first, then widen.
 | `border` | `#272b38` | Hairlines |
 | `text` | `#e8eaf0` | Body text |
 | `muted` | `#9097aa` | Secondary text (meets 4.5:1 on `bg`) |
-| `ghost` | `#6dffb4` | Primary accent, buttons, score, focus ring |
+| `ghost` | `#5cffb1` | Primary accent, buttons, score, focus ring |
 | `spirit` | `#a78bfa` | Secondary accent, links, highlights |
 | `sev-critical` | `#ff5c7a` | Severity badges |
 | `sev-high` | `#ff9a4d` | |

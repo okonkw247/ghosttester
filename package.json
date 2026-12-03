@@ -15,6 +15,7 @@
     "apps/*"
   ],
   "scripts": {
+    "dev:web": "npm run dev -w apps/web",
     "dev:scanner": "npm run dev -w apps/scanner",
     "build": "npm run build --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
