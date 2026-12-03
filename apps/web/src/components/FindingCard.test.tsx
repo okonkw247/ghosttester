@@ -59,4 +59,26 @@ describe("FindingCard", () => {
     renderCard({ fixPrompt: "" });
     expect(screen.getByRole("button", { name: "Copy fix prompt" })).toBeDisabled();
   });
+
+  it("shows what the problem means for visitors without opening the evidence", () => {
+    renderCard({ kind: "page_error" });
+    expect(screen.getByText("What this means for visitors")).toBeVisible();
+    expect(screen.getByText(/script on this page crashed/)).toBeVisible();
+  });
+
+  it("adds the other-website sentence for a third-party failure, and keeps hostile text out of it", () => {
+    renderCard({
+      kind: "failed_request",
+      title: HOSTILE,
+      error: { message: HOSTILE, url: "https://player.vimeo.com/video/1" },
+    });
+    const impact = screen.getByText(/another website/);
+    expect(impact).toHaveTextContent(/your own browser/);
+    expect(impact.textContent).not.toContain("onerror");
+  });
+
+  it("has no other-website sentence for a same-site problem", () => {
+    renderCard();
+    expect(screen.queryByText(/another website/)).toBeNull();
+  });
 });

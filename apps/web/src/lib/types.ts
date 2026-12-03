@@ -37,7 +37,13 @@ export interface Report {
   completed: boolean;
   stopReason: "finished" | "timeout" | "start_page_failed";
   pagesVisited: string[];
-  stats: { pages: number; clicks: number; linksChecked: number };
+  stats: {
+    pages: number;
+    clicks: number;
+    linksChecked: number;
+    /** Links with no answer (over the 100-link cap, or unverified). Missing in reports from older scanners. */
+    linksNotChecked?: number;
+  };
   score: {
     value: number;
     label: string;

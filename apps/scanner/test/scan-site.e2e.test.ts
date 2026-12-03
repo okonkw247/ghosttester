@@ -146,6 +146,8 @@ describe("limits", () => {
     const { result, logs } = await scan("/many-links", 1);
     const r = succeeded(result);
     expect(r.linksChecked).toBeLessThanOrEqual(100);
+    // The links over the cap are counted, so a rescan never calls an earlier broken link "banished" on their word.
+    expect(r.linksNotChecked).toBeGreaterThan(0);
     expect(logs).toContain("Checking 100 links");
     expect(
       logs.some((l) => /Checking the first 100 links only, \d+ more were not checked/.test(l)),

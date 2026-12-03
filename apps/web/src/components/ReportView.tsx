@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { formatDuration, pagePath, plural } from "../lib/format";
 import type { Report, Severity } from "../lib/types";
 import { primaryButton } from "./ErrorPanel";
+import { usePreviousScan } from "../lib/usePreviousScan";
+import { ExorcismPanel } from "./ExorcismPanel";
 import { FindingCard } from "./FindingCard";
 import { GhostSvg } from "./GhostSvg";
 import { ScoreRing } from "./ScoreRing";
@@ -23,6 +27,7 @@ export function ReportView({ report }: { report: Report }) {
   const { score } = report;
   const pending = score.label === "pending";
   const note = partialNote(report);
+  const comparison = usePreviousScan(report);
   const again = `/?url=${encodeURIComponent(report.targetUrl)}`;
 
   return (
@@ -54,6 +59,8 @@ export function ReportView({ report }: { report: Report }) {
         </p>
       ) : null}
 
+      {comparison ? <ExorcismPanel comparison={comparison} /> : null}
+
       {report.findings.length === 0 ? (
         <section className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center">
           <GhostSvg className="h-14 w-12" />
@@ -71,7 +78,18 @@ export function ReportView({ report }: { report: Report }) {
           </h2>
           <ul className="flex flex-col gap-3">
             {report.findings.map((finding) => (
-              <FindingCard key={finding.id} finding={finding} scanId={report.scanId} />
+              <FindingCard
+                key={finding.id}
+                finding={finding}
+                scanId={report.scanId}
+                status={
+                  comparison?.newIds.has(finding.id)
+                    ? "new"
+                    : comparison?.remainingIds.has(finding.id)
+                      ? "remaining"
+                      : undefined
+                }
+              />
             ))}
           </ul>
         </section>

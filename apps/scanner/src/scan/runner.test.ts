@@ -25,6 +25,7 @@ const success = (over: Partial<ScanSiteSuccess> = {}): ScanSiteSuccess => ({
   pagesVisited: ["https://example.com/"],
   findings: [],
   linksChecked: 0,
+  linksNotChecked: 0,
   durationMs: 1234,
   ...over,
 });
@@ -57,6 +58,7 @@ describe("createRunner: a finished scan", () => {
         findings,
         pagesVisited: ["https://example.com/", "https://example.com/features.html"],
         linksChecked: 7,
+        linksNotChecked: 3,
       }),
     );
     runner.start(id, "https://example.com/", release);
@@ -72,7 +74,7 @@ describe("createRunner: a finished scan", () => {
       stopReason: "finished",
       durationMs: 1234,
       pagesVisited: ["https://example.com/", "https://example.com/features.html"],
-      stats: { pages: 2, clicks: 0, linksChecked: 7 },
+      stats: { pages: 2, clicks: 0, linksChecked: 7, linksNotChecked: 3 },
     });
     expect(snap.report?.findings).toEqual(findings);
     expect(snap.report?.score.counts).toEqual({ critical: 0, high: 1, medium: 2, low: 0 });

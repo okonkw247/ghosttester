@@ -237,6 +237,7 @@ describe("the default scan (2 pages) finds exactly the six planted bugs", () => 
   it("checked every link on both pages, once each, and never a link that looks like an action", () => {
     // Home: /, features, about, contact, pricing-old, the .invalid link. Features adds nothing new.
     expect(run.result.linksChecked).toBe(6);
+    expect(run.result.linksNotChecked).toBe(0);
     expect(run.logs).toContain("Checking 6 links");
   });
 

@@ -21,6 +21,8 @@ Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first 
 | 7 | Fix prompt and health score | MUST-HAVE | 5, 6 |
 | 8 | Scanning screen (live progress by polling) and states | MUST-HAVE | 6 |
 | 9 | README, deployment and final end-to-end run | MUST-HAVE | 1 to 8 |
+| 13 | "What this means for visitors" line on each finding | ADDED | 6, 7 |
+| 14 | Exorcism mode: compare with the previous scan in the browser | ADDED | 6, 7, 13 |
 | 10 | Dead-button detection ("possible") | OPTIONAL | 9 |
 | 11 | Element highlight in screenshots | OPTIONAL | 9 |
 | 12 | Visual polish | OPTIONAL | 9 |
@@ -76,7 +78,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 3. Scan API behind the safety gates — **MUST-HAVE (safety)**
+- [x] 3. Scan API behind the safety gates — **MUST-HAVE (safety)**
 
   Goal: user URLs become acceptable only now, and only through the tested guard.
 
@@ -93,7 +95,8 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
     **Result:** Render needs `TRUST_PROXY_HOPS=3` (Cloudflare, then its load balancer). With 1 the key was a load-balancer address that varied between requests. After setting 3 the server saw this machine's real address even with four forged leading `X-Forwarded-For` entries, and `smoke.mjs --spoof` passed. The diagnostic route is deleted.
   - [x] 3.12 Follow-ups found by the deployed smoke test. (a) The guard reported connection resets and half-sent requests as "malformed requests" (Chromium opens speculative sockets and drops them), which put a false `Refused connection to (malformed)` line in every scan log. Only real parse errors are reported now, once per connection. (b) Cloudflare answers some inputs, such as `http://2130706433`, with its own HTML 403 page before the request reaches the scanner. The smoke script accepts that for that one input and nothing else. **The web app (6.4) must show a friendly message for a non-JSON 403.**
   - [x] 3.13 Memory discipline before task 5 (design 4.4c). One browser and one page at a time, pages closed after use and `withPage` as the only way to get a page, `MAX_PAGES` (default 2, maximum 5), no flags that hide evidence. Measured about 130 MB (18 to 20 percent) less Chromium memory on a three-page crawl. Images are verified to still load, with a test that a missing image is still requested and still broken.
-  - [ ] 3.11 [you] Set `ALLOWED_ORIGINS` in Render once the web app exists (task 9.4). Until then browsers cannot call the scanner, and curl still can.
+  - [x] 3.11 [you] Set `ALLOWED_ORIGINS` in Render once the web app exists (task 9.4). Until then browsers cannot call the scanner, and curl still can.
+    Done: Render answers `access-control-allow-origin: https://ghosttester-web.vercel.app`.
 
   **Verify:** `npm test` passes, then the deployed smoke test. Inputs and expected results:
 
@@ -228,20 +231,71 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 9. README, deployment and final end-to-end run — **MUST-HAVE**
+- [x] 9. README, deployment and final end-to-end run — **MUST-HAVE**
 
-  - [ ] 9.1 README: what it is, screenshot, how it works, safety model, limits, local setup, env vars, deploy to Render and Vercel, the demo site and its expected report, known limitations (bot-protected sites, no clicking unless task 10 is done), licence.
-  - [ ] 9.2 Confirm `LICENSE` is MIT with the right holder. Confirm `.gitignore` excludes `.env*` except `.env.example` and does not match `.kiro`.
-  - [ ] 9.3 Both `.env.example` files complete and matching `config.ts` and `tech.md`.
-  - [ ] 9.4 [you] Deploy `apps/web` to Vercel (root directory `apps/web`, `NEXT_PUBLIC_SCANNER_URL`). Set `ALLOWED_ORIGINS` on Render to the Vercel URL.
-  - [ ] 9.5 Deployed end-to-end run: scan the demo site from the live web app, watch the progress, read the report, copy a prompt. Trigger the busy and rate-limit messages once each.
-  - [ ] 9.6 Final `safety.md` checklist, `git ls-files .kiro`, `npm audit` summary, and a list of anything left undone.
+  - [x] 9.1 README: what it is, screenshot, how it works, safety model, limits, local setup, env vars, deploy to Render and Vercel, the demo site and its expected report, known limitations (bot-protected sites, no clicking unless task 10 is done), licence.
+  - [x] 9.2 Confirm `LICENSE` is MIT with the right holder. Confirm `.gitignore` excludes `.env*` except `.env.example` and does not match `.kiro`.
+  - [x] 9.3 Both `.env.example` files complete and matching `config.ts` and `tech.md`.
+  - [x] 9.4 [you] Deploy `apps/web` to Vercel (root directory `apps/web`, `NEXT_PUBLIC_SCANNER_URL`). Set `ALLOWED_ORIGINS` on Render to the Vercel URL.
+  - [x] 9.5 Deployed end-to-end run: scan the demo site from the live web app, watch the progress, read the report, copy a prompt. Trigger the busy and rate-limit messages once each.
+  - [x] 9.6 Final `safety.md` checklist, `git ls-files .kiro`, `npm audit` summary, and a list of anything left undone.
+
+  Results (2026-12-03):
+  - 9.1 `README.md` written with live URLs, screenshots in `docs/screenshots/`, limits, the third-party-embed limitation, env vars, Render and Vercel steps, and a link to `docs/kiro-usage.md` (draft). It states the design mockup was made with Claude.
+  - 9.2 `LICENSE` is MIT. Holder line reads "Adams x project_shadow-operator": **owner to confirm this is the right holder.** `.gitignore` ignores `.env` and `.env.*` except `.env.example`, and does not match `.kiro` (`git check-ignore` returns nothing for `.kiro` and both `.env.example` files).
+  - 9.3 Both `.env.example` files list every variable `config.ts` reads (`RENDER_GIT_COMMIT` is set by Render, so it stays a comment) and match `tech.md`. The scanner example uses `TRUST_PROXY_HOPS=0` for local use, as documented in the file.
+  - 9.4 Done by the owner: web app at `https://ghosttester-web.vercel.app`, `NEXT_PUBLIC_SCANNER_URL` set, `ALLOWED_ORIGINS` set on Render.
+  - 9.5 Live run in a real browser at 360 px: scan of the demo reached the report with score 58 "Haunted", six cards, no horizontal scroll, "Copy fix prompt" put a full prompt on the clipboard, "Copied" reverted after 2 s. The rate-limit message ("a lot lately... about 52 minutes") was triggered on the live app. **The busy message was checked against a local scanner and web app, not the live ones**: the live hourly allowance had already been used, and the scanner checks the hourly limit before the busy check, so busy could not be reached again for about an hour.
+  - 9.6 Checklist: no scanner code changed in this task (documentation, screenshots and this file only), so every item is unchanged from task 7's report. `git ls-files .kiro` lists the six steering files and three spec files. `npm audit`: 0 vulnerabilities (all and production-only). Licences of production dependencies: 83 MIT, 8 Apache-2.0, 6 ISC, 2 BSD-3-Clause, 1 0BSD, plus `geist` (SIL Open Font), `caniuse-lite` (CC-BY-4.0 data) and the `sharp-libvips` binaries (LGPL-3.0, optional dependencies of Next.js that the app does not call directly); nothing copyleft is linked into this project's own code.
+  - Left undone: optional tasks 10, 11 and 12 (skipped on purpose); the task 8 checks (`ScanningView` and `LogPanel` component tests, refresh-mid-scan test, responsive screenshots of every state) were not run; the cosmetic Render log line under Known issues is still open.
 
   **Verify:** the deployed app completes a scan of the demo site with score 58. `git ls-files .kiro` lists the steering and spec files.
 
   **Commit point:** `docs: readme and deployment notes`
 
   _Req 17.1-17.7, 16.1, 18.8_
+
+---
+
+# ADDED TASKS (requested after the first release, built before the optional tasks)
+
+Both are web-only. They change no scanner code, no API field and no safety rule.
+
+---
+
+- [x] 13. "What this means for visitors" line — **ADDED**
+
+  - [x] 13.1 Add requirement 19 and design 5.5a (done in the spec).
+  - [x] 13.2 `lib/impact.ts`: a fixed template per finding kind, plus the other-website sentence when the problem's address is on a different host. Unit tests: every kind has text, no text from the finding leaks in (hostile strings in title and message), the other-website sentence appears only for a different host (`www` equivalence), `dead_button` says it is a guess.
+  - [x] 13.3 `VisitorImpact` in `FindingCard`, visible without opening "Show evidence". Component test with hostile strings.
+  - [x] 13.4 Check on the live demo scan: a line on all six cards, and the `.invalid` link gets the other-website sentence.
+
+  Result: the line shows on all six cards of a live-style demo scan and the `.invalid` link gets the other-website sentence (checked in a real browser: 6 lines, 1 other-website sentence).
+
+  **Verify:** `npm test` and `npm run typecheck` pass. Screenshot of a report at 360 px.
+
+  **Commit point:** `feat(web): plain-English impact line on each finding`
+
+  _Req 19.1-19.5_
+
+---
+
+- [x] 14. Exorcism mode — **ADDED**
+
+  - [x] 14.1 Add requirement 20 and design 5.5b (done in the spec).
+  - [x] 14.2 `lib/exorcism.ts` with tests: same finding stays "remaining"; gone finding is banished only when the scan completed, the page was visited and (for links) the link cap was not hit; partial scan banishes nothing; unvisited page gives "not rechecked"; new finding is new; `www`, fragment and trailing-slash differences in page keys; first scan has no comparison.
+  - [x] 14.3 `lib/history.ts` with tests: round trip, caps (3 per address, 30 total), malformed JSON, malformed entries dropped, storage that throws, partial scans not saved, saving the same scan twice.
+  - [x] 14.4 `usePreviousScan` and the UI: `ExorcismSummary`, `BanishedList` with the fade-out, "Still haunting" and "New" tags on cards, "Not rechecked" note. `prefers-reduced-motion` shows the final state with no movement. Component tests for each state and for no comparison.
+  - [x] 14.5 Manual check: two scans of the demo with a changed copy of the demo (one bug fixed, one added) against a local scanner, screenshots at 360 px, plus a reduced-motion run. Real browser, real local storage.
+
+  Notes: one scanner change was needed. `Report.stats.linksNotChecked` (links over the 100 cap plus links left unverified) is added to the contract in both `types.ts` files, as an optional field. The web app banishes a broken link only when it is exactly 0, so a reload against an older scanner (field missing) never banishes a link. No safety rule, route, limit or network path changed.
+  14.5 was run in a real browser against a local scanner and web app, scanning the live demo: scan 1 at `MAX_PAGES=1` (4 findings, no panel), scan 2 at 2 pages (4 still haunting, 2 new, 0 banished), scan 3 at 1 page (0 banished, the 2 `/features.html` findings "not rechecked", 4 still haunting). **The banished case was simulated**: there is no way to fix the live demo, so one extra finding on `/` was added to the saved earlier scan, and the next view showed "1 banished". The fade-out was captured mid-way and at the end, and under `prefers-reduced-motion` the ghost has `animation-name: none` and the check mark is shown at once.
+
+  **Verify:** `npm test` and `npm run typecheck` pass. Screenshots show banished, remaining and new, and a partial scan banishing nothing.
+
+  **Commit point:** `feat(web): exorcism mode compares a rescan with the previous report`
+
+  _Req 20.1-20.8_
 
 ---
 
