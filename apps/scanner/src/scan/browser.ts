@@ -11,6 +11,9 @@ export type LogFn = (level: LogLevel, message: string) => void;
  *  - QUIC (UDP) is off, so everything goes over TCP through the proxy.
  *  - Local DNS always fails (except for the proxy's own 127.0.0.1). The proxy resolves names,
  *    so a request that somehow skipped the proxy could not resolve a host name anyway.
+ *
+ * Nothing here trades correctness for memory: images, scripts, fonts and media all load, so a missing
+ * image is still a finding. Site isolation stays on.
  */
 export const CONTAINMENT_LAUNCH_ARGS = [
   "--disable-dev-shm-usage",
@@ -20,12 +23,44 @@ export const CONTAINMENT_LAUNCH_ARGS = [
   "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
 ] as const;
 
+/** A second browser was requested while one is still running. */
+export class BrowserBusyError extends Error {
+  constructor() {
+    super("A browser is already running. Only one browser may run at a time.");
+    this.name = "BrowserBusyError";
+  }
+}
+
+/** A second page was requested while one is still open. */
+export class PageBusyError extends Error {
+  constructor() {
+    super("A page is already open. Only one page may be open at a time.");
+    this.name = "PageBusyError";
+  }
+}
+
+/** The scan has already opened as many pages as it is allowed to. */
+export class PageLimitError extends Error {
+  constructor(readonly limit: number) {
+    super(`Page limit reached (${limit}).`);
+    this.name = "PageLimitError";
+  }
+}
+
 export interface ContainedBrowser {
-  browser: Browser;
-  context: BrowserContext;
-  page: Page;
-  /** Host of the most recent off-site navigation of the scanned page (not popups) that was aborted, if any. */
+  /**
+   * Run `fn` with a fresh page. The browser, the context and the page are never handed out directly, so
+   * these rules cannot be bypassed:
+   *  - one page open at a time (a second concurrent call throws PageBusyError),
+   *  - the page is always closed afterwards, even when `fn` throws,
+   *  - at most `maxPages` pages over the life of the browser (the next call throws PageLimitError).
+   */
+  withPage<T>(fn: (page: Page) => Promise<T>): Promise<T>;
+  /** Host of the last off-site navigation of the current or most recent page that was aborted, if any. */
   blockedNavigationHost(): string | undefined;
+  /** How many pages have been opened so far. */
+  pagesOpened(): number;
+  /** Close everything. Safe to call more than once and from several places at the same time. */
   close(): Promise<void>;
 }
 
@@ -34,25 +69,39 @@ export interface LaunchContainedOptions {
   proxyUrl: string;
   /** The page being scanned. Top-level navigation may not leave its site. */
   startUrl: URL;
+  /** Most pages this browser may open in total. */
+  maxPages: number;
   log: LogFn;
 }
+
+/** True while a browser launched by launchContained is running. */
+let browserRunning = false;
 
 /**
  * Start Chromium so that it can only reach the network through the egress guard,
  * in a fresh incognito context with downloads, permissions, service workers, popups and dialogs locked down.
+ *
+ * Only one browser may exist at a time in this process. Chromium is the biggest memory user on the 512 MB
+ * host, so a second browser is refused outright instead of risking the machine. The scan lock already
+ * ensures this. This is the second line of defence.
  */
 export async function launchContained(options: LaunchContainedOptions): Promise<ContainedBrowser> {
-  const { proxyUrl, startUrl, log } = options;
+  const { proxyUrl, startUrl, maxPages, log } = options;
+  if (!Number.isInteger(maxPages) || maxPages < 1) {
+    throw new RangeError("maxPages must be a whole number of at least 1");
+  }
+  if (browserRunning) throw new BrowserBusyError();
+  browserRunning = true;
 
-  const browser = await chromium.launch({
-    args: [...CONTAINMENT_LAUNCH_ARGS],
-    // Chromium sends loopback traffic straight out unless "<-loopback>" removes it from the
-    // implicit bypass list. Without it a redirect to http://127.0.0.1 would skip the guard.
-    proxy: { server: proxyUrl, bypass: "<-loopback>" },
-  });
-
+  let browser: Browser | undefined;
   try {
-    const context = await browser.newContext({
+    browser = await chromium.launch({
+      args: [...CONTAINMENT_LAUNCH_ARGS],
+      // Chromium sends loopback traffic straight out unless "<-loopback>" removes it from the
+      // implicit bypass list. Without it a redirect to http://127.0.0.1 would skip the guard.
+      proxy: { server: proxyUrl, bypass: "<-loopback>" },
+    });
+    const context: BrowserContext = await browser.newContext({
       viewport: { width: 1280, height: 720 },
       userAgent: USER_AGENT,
       acceptDownloads: false,
@@ -60,7 +109,12 @@ export async function launchContained(options: LaunchContainedOptions): Promise<
       serviceWorkers: "block",
       ignoreHTTPSErrors: false,
     });
-    const page = await context.newPage();
+
+    // State shared by the route handler and withPage.
+    let activePage: Page | undefined;
+    let busy = false;
+    let creating = false;
+    let opened = 0;
     let blockedHost: string | undefined;
 
     await context.route("**/*", async (route) => {
@@ -72,7 +126,7 @@ export async function launchContained(options: LaunchContainedOptions): Promise<
       try {
         isMainFrameNavigation =
           request.isNavigationRequest() && request.frame().parentFrame() === null;
-        inScannedPage = request.frame() === page.mainFrame();
+        inScannedPage = activePage !== undefined && request.frame() === activePage.mainFrame();
       } catch {
         isMainFrameNavigation = true;
         inScannedPage = false;
@@ -100,32 +154,66 @@ export async function launchContained(options: LaunchContainedOptions): Promise<
       }
     });
 
+    // Pages we open ourselves set `creating`. Anything else that appears is a popup, and is closed.
     context.on("page", (popup) => {
-      if (popup === page) return;
+      if (creating) return;
       log("block", "Closed a popup window");
       void popup.close().catch(() => undefined);
     });
-    page.on("dialog", (dialog) => {
-      log("info", `Dismissed a dialog (${dialog.type()})`);
-      void dialog.dismiss().catch(() => undefined);
-    });
-    page.on("download", (download) => {
-      log("block", "Cancelled a file download");
-      void download.cancel().catch(() => undefined);
-    });
+
+    const openBrowser = browser;
+    let closing: Promise<void> | undefined;
 
     return {
-      browser,
-      context,
-      page,
+      async withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
+        if (closing) throw new Error("The browser is closed.");
+        if (busy) throw new PageBusyError();
+        if (opened >= maxPages) throw new PageLimitError(maxPages);
+        busy = true; // set before the first await, so two concurrent calls cannot both get in
+        opened++;
+        blockedHost = undefined;
+        let page: Page | undefined;
+        try {
+          creating = true;
+          try {
+            page = await context.newPage();
+          } finally {
+            creating = false;
+          }
+          activePage = page;
+          page.on("dialog", (dialog) => {
+            log("info", `Dismissed a dialog (${dialog.type()})`);
+            void dialog.dismiss().catch(() => undefined);
+          });
+          page.on("download", (download) => {
+            log("block", "Cancelled a file download");
+            void download.cancel().catch(() => undefined);
+          });
+          return await fn(page);
+        } finally {
+          activePage = undefined;
+          // Free the page's renderer memory before the next page opens.
+          if (page) await page.close().catch(() => undefined);
+          busy = false;
+        }
+      },
       blockedNavigationHost: () => blockedHost,
-      close: async () => {
-        await context.close().catch(() => undefined);
-        await browser.close().catch(() => undefined);
+      pagesOpened: () => opened,
+      close: () => {
+        closing ??= (async () => {
+          try {
+            await context.close().catch(() => undefined);
+            await openBrowser.close().catch(() => undefined);
+          } finally {
+            browserRunning = false;
+          }
+        })();
+        return closing;
       },
     };
   } catch (err) {
-    await browser.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    browserRunning = false;
     throw err;
   }
 }

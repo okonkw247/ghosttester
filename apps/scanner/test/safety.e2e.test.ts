@@ -82,6 +82,7 @@ describe("production policy: a fixture on 127.0.0.1 is refused", () => {
     const result = await visitStartPage(`http://127.0.0.1:${fx.portA}/`, {
       policy: productionPolicyOnFixturePorts(),
       log,
+      maxPages: 2,
     });
     expect(result).toMatchObject({ ok: false, code: "blocked_target" });
     expect(fx.countA("/")).toBe(0);
@@ -93,6 +94,7 @@ describe("production policy: a fixture on 127.0.0.1 is refused", () => {
       const result = await visitStartPage(`http://${host}:${fx.portA}/`, {
         policy: productionPolicyOnFixturePorts(),
         log,
+        maxPages: 2,
       });
       expect(result.ok).toBe(false);
       expect(fx.countA("/")).toBe(0);
@@ -108,7 +110,7 @@ describe("production policy: a fixture on 127.0.0.1 is refused", () => {
       `http://user:pw@site.test:${fx.portA}/`,
       "http://169.254.169.254/latest/meta-data/",
     ]) {
-      const result = await visitStartPage(input, { policy, log });
+      const result = await visitStartPage(input, { policy, log, maxPages: 2 });
       expect(result.ok, input).toBe(false);
     }
     expect(logs).toEqual([]); // nothing was opened, so nothing was logged
@@ -146,12 +148,13 @@ describe("browser to loopback: proves the <-loopback> setting works", () => {
       const contained = await launchContained({
         proxyUrl: proxy.url,
         startUrl: new URL(`http://${host}:${fx.portA}/`),
+        maxPages: 1,
         log,
       });
       try {
-        const response = await contained.page
-          .goto(`http://${host}:${fx.portA}/`, { timeout: 10_000 })
-          .catch(() => null);
+        const response = await contained.withPage((page) =>
+          page.goto(`http://${host}:${fx.portA}/`, { timeout: 10_000 }).catch(() => null),
+        );
         // Either the navigation failed outright, or Chromium shows the guard's own refusal page.
         if (response) {
           expect(response.headers()[GUARD_HEADER]).toBe("refused");
@@ -171,7 +174,7 @@ describe("browser to loopback: proves the <-loopback> setting works", () => {
 // ---------------------------------------------------------------------------------------------
 describe("test policy: normal pages work, escapes are stopped", () => {
   it("loads a page through the guard and returns a JPEG screenshot", async () => {
-    const result = await visitStartPage(site("/"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/"), { policy: testPolicy(), log, maxPages: 2 });
     expect(result).toMatchObject({ ok: true, status: 200 });
     if (result.ok) {
       expect([...result.screenshot.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
@@ -185,6 +188,7 @@ describe("test policy: normal pages work, escapes are stopped", () => {
     const result = await visitStartPage(site("/redirect-other-site"), {
       policy: testPolicy(),
       log,
+      maxPages: 2,
     });
     expect(result).toMatchObject({ ok: false, code: "redirected_off_site" });
     expect(result.ok === false && result.message).toContain("other.test");
@@ -192,7 +196,11 @@ describe("test policy: normal pages work, escapes are stopped", () => {
   });
 
   it("redirect to loopback is stopped and the target is never hit", async () => {
-    const result = await visitStartPage(site("/redirect-loopback"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/redirect-loopback"), {
+      policy: testPolicy(),
+      log,
+      maxPages: 2,
+    });
     expect(result).toMatchObject({ ok: false, code: "redirected_off_site" });
     expect(fx.totalB()).toBe(0);
   });
@@ -202,6 +210,7 @@ describe("test policy: normal pages work, escapes are stopped", () => {
     const result = await visitStartPage(site("/redirect-to-internal-www"), {
       policy: testPolicy(),
       log,
+      maxPages: 2,
     });
     expect(result.ok).toBe(false);
     expect(fx.countA("/landing")).toBe(0);
@@ -209,7 +218,11 @@ describe("test policy: normal pages work, escapes are stopped", () => {
   });
 
   it("a script that navigates the page to another site is aborted and reported", async () => {
-    const result = await visitStartPage(site("/client-redirect"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/client-redirect"), {
+      policy: testPolicy(),
+      log,
+      maxPages: 2,
+    });
     expect(result).toMatchObject({ ok: false, code: "redirected_off_site" });
     expect(result.ok === false && result.message).toContain("other.test");
     expect(fx.totalB()).toBe(0);
@@ -217,7 +230,11 @@ describe("test policy: normal pages work, escapes are stopped", () => {
   });
 
   it("a script that navigates to file:// does not read local files", async () => {
-    const result = await visitStartPage(site("/file-redirect"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/file-redirect"), {
+      policy: testPolicy(),
+      log,
+      maxPages: 2,
+    });
     // Chromium refuses the navigation. Whatever the outcome, no local file content may appear.
     if (result.ok) {
       expect(new URL(result.finalUrl).protocol).toBe("http:");
@@ -228,21 +245,29 @@ describe("test policy: normal pages work, escapes are stopped", () => {
   });
 
   it("closes popups and never lets them reach another site", async () => {
-    const result = await visitStartPage(site("/popup"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/popup"), { policy: testPolicy(), log, maxPages: 2 });
     expect(result).toMatchObject({ ok: true });
     expect(logText()).toContain("Closed a popup window");
     expect(fx.totalB()).toBe(0);
   });
 
   it("dismisses alert and confirm dialogs so the page cannot hang the scan", async () => {
-    const result = await visitStartPage(site("/dialog"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/dialog"), {
+      policy: testPolicy(),
+      log,
+      maxPages: 2,
+    });
     expect(result).toMatchObject({ ok: true });
     expect(logText()).toContain("Dismissed a dialog (alert)");
     expect(logText()).toContain("Dismissed a dialog (confirm)");
   });
 
   it("cancels downloads", async () => {
-    const result = await visitStartPage(site("/download"), { policy: testPolicy(), log });
+    const result = await visitStartPage(site("/download"), {
+      policy: testPolicy(),
+      log,
+      maxPages: 2,
+    });
     expect(result.ok).toBe(false);
     expect(logText()).toContain("Cancelled a file download");
   });
@@ -251,6 +276,7 @@ describe("test policy: normal pages work, escapes are stopped", () => {
     const result = await visitStartPage(site("/subresource-internal"), {
       policy: testPolicy(),
       log,
+      maxPages: 2,
     });
     expect(result).toMatchObject({ ok: true });
     expect(fx.countA("/pixel-internal")).toBe(0);
@@ -261,6 +287,7 @@ describe("test policy: normal pages work, escapes are stopped", () => {
     const result = await visitStartPage(`http://rebind.test:${fx.portA}/rebind`, {
       policy: testPolicy(),
       log,
+      maxPages: 2,
     });
     expect(result).toMatchObject({ ok: true });
     expect(fx.countA("/rebind")).toBeGreaterThanOrEqual(1);
@@ -272,6 +299,7 @@ describe("test policy: normal pages work, escapes are stopped", () => {
     const result = await visitStartPage(`http://nosuch.test:${fx.portA}/`, {
       policy: testPolicy(),
       log,
+      maxPages: 2,
     });
     expect(result).toMatchObject({ ok: false, code: "load_failed" });
     expect(lookupCounts.get("nosuch.test")).toBeGreaterThanOrEqual(1);
@@ -291,20 +319,23 @@ describe("test policy: normal pages work, escapes are stopped", () => {
     const contained = await launchContained({
       proxyUrl: proxy.url,
       startUrl: new URL(`http://127.0.0.1:${fx.portA}/`),
+      maxPages: 1,
       log,
     });
     try {
-      await contained.page.setContent("<p>x</p>");
-      await contained.page
-        .evaluate((p) => {
-          try {
-            new WebSocket(`ws://127.0.0.1:${p}/s`);
-          } catch {
-            /* ignored */
-          }
-        }, trapPort)
-        .catch(() => undefined);
-      await new Promise((r) => setTimeout(r, 800));
+      await contained.withPage(async (page) => {
+        await page.setContent("<p>x</p>");
+        await page
+          .evaluate((p: number) => {
+            try {
+              new WebSocket(`ws://127.0.0.1:${p}/s`);
+            } catch {
+              /* ignored */
+            }
+          }, trapPort)
+          .catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 800));
+      });
       expect(sockets.length).toBe(0);
     } finally {
       sockets.forEach((s) => s.destroy());
@@ -316,9 +347,9 @@ describe("test policy: normal pages work, escapes are stopped", () => {
 
   it("cleans up after failures, so the next visit still works", async () => {
     const policy = testPolicy();
-    await visitStartPage(site("/redirect-other-site"), { policy, log });
-    await visitStartPage(`http://nosuch.test:${fx.portA}/`, { policy, log });
-    const ok = await visitStartPage(site("/about"), { policy, log });
+    await visitStartPage(site("/redirect-other-site"), { policy, log, maxPages: 2 });
+    await visitStartPage(`http://nosuch.test:${fx.portA}/`, { policy, log, maxPages: 2 });
+    const ok = await visitStartPage(site("/about"), { policy, log, maxPages: 2 });
     expect(ok).toMatchObject({ ok: true, status: 200 });
   });
 });

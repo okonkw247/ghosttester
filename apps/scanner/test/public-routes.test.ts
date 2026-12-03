@@ -113,6 +113,20 @@ describe("what can open a browser or a connection", () => {
     expect(filesMatching(/from\s+"playwright"/)).toEqual(["scan/browser.ts"]);
   });
 
+  it("the browser module never hands out a raw browser, context or page", () => {
+    const text = file("scan/browser.ts").text;
+    const iface = text.slice(
+      text.indexOf("export interface ContainedBrowser"),
+      text.indexOf("export interface LaunchContainedOptions"),
+    );
+    expect(iface).toContain("withPage");
+    expect(iface).not.toMatch(/^\s*(browser|context|page)\s*:/m);
+    expect(text).toMatch(/if \(browserRunning\) throw new BrowserBusyError\(\)/);
+    expect(text).toMatch(/if \(busy\) throw new PageBusyError\(\)/);
+    expect(text).toMatch(/if \(opened >= maxPages\) throw new PageLimitError\(maxPages\)/);
+    expect(text).toMatch(/await page\.close\(\)/);
+  });
+
   it("only visit.ts launches the contained browser", () => {
     expect(filesMatching(/\blaunchContained\(/).filter((n) => n !== "scan/browser.ts")).toEqual([
       "scan/visit.ts",

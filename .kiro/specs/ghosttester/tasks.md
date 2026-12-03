@@ -92,6 +92,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
   - [x] 3.10 **Verify the client address and remove the diagnostic.** Run `smoke.mjs ... --check-client-ip --spoof`. It compares the address the server sees with this machine's public address and sends 35 requests with forged `X-Forwarded-For` values. If the addresses differ or the forged requests never hit the limit, change `TRUST_PROXY_HOPS` in Render's environment and run it again. When it passes, delete `GET /api/client-ip` (and its route-list entry in `test/public-routes.test.ts`) in a follow-up commit.
     **Result:** Render needs `TRUST_PROXY_HOPS=3` (Cloudflare, then its load balancer). With 1 the key was a load-balancer address that varied between requests. After setting 3 the server saw this machine's real address even with four forged leading `X-Forwarded-For` entries, and `smoke.mjs --spoof` passed. The diagnostic route is deleted.
   - [x] 3.12 Follow-ups found by the deployed smoke test. (a) The guard reported connection resets and half-sent requests as "malformed requests" (Chromium opens speculative sockets and drops them), which put a false `Refused connection to (malformed)` line in every scan log. Only real parse errors are reported now, once per connection. (b) Cloudflare answers some inputs, such as `http://2130706433`, with its own HTML 403 page before the request reaches the scanner. The smoke script accepts that for that one input and nothing else. **The web app (6.4) must show a friendly message for a non-JSON 403.**
+  - [x] 3.13 Memory discipline before task 5 (design 4.4c). One browser and one page at a time, pages closed after use and `withPage` as the only way to get a page, `MAX_PAGES` (default 2, maximum 5), no flags that hide evidence. Measured about 130 MB (18 to 20 percent) less Chromium memory on a three-page crawl. Images are verified to still load, with a test that a missing image is still requested and still broken.
   - [ ] 3.11 [you] Set `ALLOWED_ORIGINS` in Render once the web app exists (task 9.4). Until then browsers cannot call the scanner, and curl still can.
 
   **Verify:** `npm test` passes, then the deployed smoke test. Inputs and expected results:
@@ -140,13 +141,13 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   - [ ] 5.1 Extend the local fixture with the planted problems in design section 8 (broken links, console and page errors, failed image, script and `fetch`, hanging route).
   - [ ] 5.2 `scan/detectors.ts` and `report/dedupe.ts` with unit tests: severity matrix, "Failed to load resource" drop, `ERR_ABORTED` ignored, merge counts, visited-404 page merges with the link checker's finding.
-  - [ ] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, max 5 pages. Run `followRedirects` before every `page.goto`.
+  - [ ] 5.3 Page planning and navigation: same-site rule with `www` equivalence, URL normalisation, skip file extensions and denylisted paths, at most `MAX_PAGES` pages (default 2). Open pages only through `withPage`. Run `followRedirects` before every `page.goto`.
   - [ ] 5.4 Console, page error and network listeners wired into detectors. Start-page failure ends with `start_page_failed` and a `critical` finding.
   - [ ] 5.5 `scan/link-checker.ts` through the guard with undici `ProxyAgent`: HEAD then GET fallback, redirect cap, concurrency 4, 100-link cap, status classification (internal all 4xx/5xx; external only 404, 410, 5xx, connection failure).
   - [ ] 5.6 Screenshots: one base shot per page, 25-shot cap, `latestScreenshotId`, screenshot route returns the right bytes.
   - [ ] 5.7 Progress calculation (design 4.11) with unit tests: monotonic, capped at 99 until done.
   - [ ] 5.8 Deadline: global 90 s `AbortController`, partial report with `stopReason: "timeout"`. Test with the hanging fixture route.
-  - [ ] 5.9 Integration test: scan the fixture and assert the exact findings, assert no more than 5 pages, assert zero clicks.
+  - [ ] 5.9 Integration test: scan the fixture and assert the exact findings, assert no more than `MAX_PAGES` pages and never two pages open at once, assert zero clicks.
   - [ ] 5.10 `GET /api/scans/{id}` returns the report with `score` and `fixPrompt` as empty placeholders until task 7.
   - [ ] 5.11 [you] Push and redeploy. Scan the public demo URL through the deployed scanner and compare the findings with `apps/demo/README.md`.
 

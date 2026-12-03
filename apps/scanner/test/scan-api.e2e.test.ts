@@ -63,7 +63,7 @@ interface Running {
 async function startScanner(policy: AddressPolicy, scanTimeoutMs = 20_000): Promise<Running> {
   const store = new ScanStore({ ttlMs: 60_000 });
   const lock = new ScanLock();
-  const runner = createRunner({ store, policy, scanTimeoutMs });
+  const runner = createRunner({ store, policy, scanTimeoutMs, maxPages: 2 });
   const app = createApp({
     config: {
       allowedOrigins: [ORIGIN],

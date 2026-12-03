@@ -19,6 +19,8 @@ export interface RunnerDeps {
   /** Production passes PRODUCTION_POLICY. Tests pass their own. There is no env switch. */
   policy: AddressPolicy;
   scanTimeoutMs: number;
+  /** Most pages one scan may open. */
+  maxPages: number;
   now?: () => number;
   /** Replaceable in tests. Defaults to the real browser visit. */
   visit?: (input: string, deps: VisitDeps) => Promise<VisitResult>;
@@ -34,7 +36,7 @@ const USER_VISIBLE_CODES = new Set([
 ]);
 
 export function createRunner(deps: RunnerDeps): Runner {
-  const { store, policy, scanTimeoutMs } = deps;
+  const { store, policy, scanTimeoutMs, maxPages } = deps;
   const now = deps.now ?? Date.now;
   const visit = deps.visit ?? visitStartPage;
 
@@ -46,7 +48,7 @@ export function createRunner(deps: RunnerDeps): Runner {
     store.setProgress(scanId, { percent: 5, phase: "starting", pagesMax: 1 });
 
     store.setProgress(scanId, { percent: 15, phase: "visiting" });
-    const result = await visit(url, { policy, log, timeoutMs: scanTimeoutMs });
+    const result = await visit(url, { policy, log, timeoutMs: scanTimeoutMs, maxPages });
 
     if (!result.ok) {
       const code = USER_VISIBLE_CODES.has(result.code) ? result.code : "scanner_error";

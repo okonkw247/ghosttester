@@ -92,6 +92,13 @@ export async function startFixture(): Promise<Fixture> {
       case "/hang":
         // Never answers. Used to prove the scan deadline closes everything.
         return;
+      case "/images":
+        // One image that loads and one that does not. Memory savings must never hide the second.
+        return send(
+          html(
+            `<h1>Images</h1><img id="ok" src="/pixel" alt=""><img id="gone" src="/missing.png" alt="">`,
+          ),
+        );
       case "/rebind":
         return send(html(`<h1>Rebind</h1><img src="/pixel" alt="">`));
       case "/pixel":

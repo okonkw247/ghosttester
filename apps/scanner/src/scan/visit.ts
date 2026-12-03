@@ -27,6 +27,8 @@ export interface VisitDeps {
   log: LogFn;
   /** Whole-visit time limit. Default 30 s. */
   timeoutMs?: number;
+  /** Most pages the browser may open. This visit uses one. */
+  maxPages: number;
 }
 
 const TIMEOUT_RESULT: VisitResult = {
@@ -88,78 +90,86 @@ export async function visitStartPage(input: string, deps: VisitDeps): Promise<Vi
       return { ok: false, code: chain.code, message: chain.message };
     }
 
-    contained = await launchContained({ proxyUrl: proxy.url, startUrl, log });
+    contained = await launchContained({
+      proxyUrl: proxy.url,
+      startUrl,
+      maxPages: deps.maxPages,
+      log,
+    });
     const active = contained;
 
     log("info", `Opening ${startUrl.origin}`);
-    let status: number;
-    try {
-      const response = await active.page.goto(startUrl.href, {
-        waitUntil: "load",
-        timeout: PAGE_LOAD_TIMEOUT_MS,
-      });
-      status = response?.status() ?? 0;
-      // For plain http, Chromium shows the guard's refusal as an ordinary page. The marker header tells them apart.
-      if (response?.headers()[GUARD_HEADER] !== undefined) {
-        return wasGuardBlocked(startUrl.hostname)
-          ? {
-              ok: false,
-              code: "blocked_target",
-              message: "That address points to a private or internal network.",
-            }
-          : { ok: false, code: "load_failed", message: `Could not reach ${startUrl.host}.` };
+    // withPage opens one page, closes it afterwards and refuses a second one while it is open.
+    return active.withPage(async (page): Promise<VisitResult> => {
+      let status: number;
+      try {
+        const response = await page.goto(startUrl.href, {
+          waitUntil: "load",
+          timeout: PAGE_LOAD_TIMEOUT_MS,
+        });
+        status = response?.status() ?? 0;
+        // For plain http, Chromium shows the guard's refusal as an ordinary page. The marker header tells them apart.
+        if (response?.headers()[GUARD_HEADER] !== undefined) {
+          return wasGuardBlocked(startUrl.hostname)
+            ? {
+                ok: false,
+                code: "blocked_target",
+                message: "That address points to a private or internal network.",
+              }
+            : { ok: false, code: "load_failed", message: `Could not reach ${startUrl.host}.` };
+        }
+      } catch (err) {
+        const offSite = active.blockedNavigationHost();
+        if (offSite) {
+          return {
+            ok: false,
+            code: "redirected_off_site",
+            message: `The site redirected to a different site (${offSite}). GhostTester only scans one site at a time.`,
+          };
+        }
+        if (wasGuardBlocked(startUrl.hostname)) {
+          return {
+            ok: false,
+            code: "blocked_target",
+            message: "That address points to a private or internal network.",
+          };
+        }
+        return { ok: false, code: "load_failed", message: summarise(err) };
       }
-    } catch (err) {
-      const offSite = active.blockedNavigationHost();
-      if (offSite) {
+
+      // Best effort: let scripts run and any navigation attempt happen (and be blocked) before we look.
+      await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => undefined);
+
+      // A script on the page tried to send the browser to another site and the route policy aborted it.
+      const scriptOffSite = active.blockedNavigationHost();
+      if (scriptOffSite) {
         return {
           ok: false,
           code: "redirected_off_site",
-          message: `The site redirected to a different site (${offSite}). GhostTester only scans one site at a time.`,
+          message: `The page tried to send the browser to a different site (${scriptOffSite}). GhostTester only scans one site at a time.`,
         };
       }
-      if (wasGuardBlocked(startUrl.hostname)) {
+
+      let finalUrl: URL;
+      try {
+        finalUrl = new URL(page.url());
+      } catch {
+        return { ok: false, code: "load_failed", message: "The page could not be loaded." };
+      }
+      if (!isSameSite(finalUrl.hostname, startUrl.hostname)) {
+        // Should be unreachable because the route policy and the preflight both stop this. Fail closed.
         return {
           ok: false,
-          code: "blocked_target",
-          message: "That address points to a private or internal network.",
+          code: "redirected_off_site",
+          message: `The site redirected to a different site (${finalUrl.host}).`,
         };
       }
-      return { ok: false, code: "load_failed", message: summarise(err) };
-    }
 
-    // Best effort: let scripts run and any navigation attempt happen (and be blocked) before we look.
-    await active.page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => undefined);
-
-    // A script on the page tried to send the browser to another site and the route policy aborted it.
-    const scriptOffSite = active.blockedNavigationHost();
-    if (scriptOffSite) {
-      return {
-        ok: false,
-        code: "redirected_off_site",
-        message: `The page tried to send the browser to a different site (${scriptOffSite}). GhostTester only scans one site at a time.`,
-      };
-    }
-
-    let finalUrl: URL;
-    try {
-      finalUrl = new URL(active.page.url());
-    } catch {
-      return { ok: false, code: "load_failed", message: "The page could not be loaded." };
-    }
-    if (!isSameSite(finalUrl.hostname, startUrl.hostname)) {
-      // Should be unreachable because the route policy and the preflight both stop this. Fail closed.
-      return {
-        ok: false,
-        code: "redirected_off_site",
-        message: `The site redirected to a different site (${finalUrl.host}).`,
-      };
-    }
-
-    const screenshot = await active.page.screenshot({ type: "jpeg", quality: 60 });
-    const title = await active.page.title();
-    log("info", `Loaded ${finalUrl.pathname} (status ${status})`);
-    return { ok: true, finalUrl: finalUrl.href, status, title, screenshot };
+      const screenshot = await page.screenshot({ type: "jpeg", quality: 60 });
+      const title = await page.title();
+      log("info", `Loaded ${finalUrl.pathname} (status ${status})`);
+      return { ok: true, finalUrl: finalUrl.href, status, title, screenshot };
+    });
   };
 
   try {

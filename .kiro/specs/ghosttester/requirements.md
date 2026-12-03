@@ -73,7 +73,7 @@ Acceptance criteria:
 ### 4. Limits and timeout
 
 Acceptance criteria:
-1. The ghost SHALL visit at most 5 pages including the start page, all on the same site.
+1. The ghost SHALL visit at most `MAX_PAGES` pages including the start page, all on the same site. `MAX_PAGES` is a setting from 1 to 5 and defaults to 2, which suits the 512 MB free Render instance. The scanner SHALL refuse to start with a value above 5.
 2. *(Optional, with requirement 8.)* The ghost SHALL perform at most 10 clicks across the whole scan. Until requirement 8 is built, the ghost performs zero clicks.
 3. The scan SHALL stop at 90 seconds after it begins running.
 4. WHEN the scan stops because of the time limit, the scanner SHALL return a partial report with `completed: false` and `stopReason: "timeout"`, and SHALL NOT discard findings made so far.
@@ -81,6 +81,8 @@ Acceptance criteria:
 6. The ghost SHALL treat URLs that differ only by fragment, trailing slash or tracking parameters (`utm_*`, `fbclid`, `gclid`) as one page.
 7. The scanner SHALL cap the link checker at 100 unique links per scan, 4 concurrent requests, and 8 seconds per request.
 8. The scanner SHALL cap each screenshot at 1280x720 JPEG and each scan at 25 screenshots.
+9. The scanner SHALL run at most one browser at a time and keep at most one page open at a time. It SHALL close each page as soon as it has been used, even when the work on it failed, and SHALL open no page beyond `MAX_PAGES` in one scan. These limits SHALL be enforced in the one module that opens the browser, so no caller can bypass them.
+10. The scanner SHALL NOT save memory by hiding evidence. It SHALL NOT disable images, scripts, fonts or media, SHALL NOT cap the JavaScript heap, and SHALL NOT turn off site isolation or any other browser protection.
 
 ### 5. Detect broken links
 

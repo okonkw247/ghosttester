@@ -10,7 +10,7 @@ const policy = { isPublicAddress: () => true };
 function setup(visit: (input: string, deps: VisitDeps) => Promise<VisitResult>) {
   const store = new ScanStore({ ttlMs: 60_000 });
   const lock = new ScanLock();
-  const runner = createRunner({ store, policy, scanTimeoutMs: 5000, visit });
+  const runner = createRunner({ store, policy, scanTimeoutMs: 5000, maxPages: 2, visit });
   const id = store.create();
   const release = lock.tryAcquire()!;
   return { store, lock, runner, id, release };
@@ -69,7 +69,12 @@ describe("createRunner: success", () => {
     await untilReleased(lock);
     expect(visit).toHaveBeenCalledWith(
       "https://example.com/",
-      expect.objectContaining({ policy, timeoutMs: 5000, log: expect.any(Function) }),
+      expect.objectContaining({
+        policy,
+        timeoutMs: 5000,
+        maxPages: 2,
+        log: expect.any(Function),
+      }),
     );
   });
 

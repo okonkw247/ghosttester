@@ -29,7 +29,7 @@ Scanner (`apps/scanner/.env.example`):
 | `SCAN_RATE_LIMIT_PER_HOUR` | `6` | Scans per IP per hour |
 | `READ_RATE_LIMIT_PER_MINUTE` | `240` | Status and screenshot reads per IP per minute |
 | `SCAN_TIMEOUT_MS` | `90000` | Hard scan limit |
-| `MAX_PAGES` | `5` | Page limit |
+| `MAX_PAGES` | `2` | Pages per scan, 1 to 5. 2 suits the 512 MB free Render instance. Raise it on a bigger one |
 | `RESULT_TTL_MS` | `1800000` | How long reports and screenshots stay in memory |
 
 Optional task 10 adds `MAX_CLICKS` (default `10`). The proof URL is a constant in source and has no env var.

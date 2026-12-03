@@ -14,7 +14,7 @@ GhostTester takes a website URL. A "ghost" explores the site in a real browser, 
 
 **Must-have**
 
-- Scan one URL. Same domain only. Max 5 pages, 90-second limit.
+- Scan one URL. Same domain only. Up to `MAX_PAGES` pages (default 2, at most 5), 90-second limit.
 - Detect: broken links (4xx/5xx), console errors and uncaught page errors, failed network requests.
 - One screenshot reference per finding.
 - Health score 0-100 with a visible formula.

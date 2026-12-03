@@ -196,6 +196,17 @@ Applied to every context the runner creates:
 - **Playwright's `route()` does not see server-side redirect hops.** Chromium follows a 302 by itself. This was found by test in task 2 and is why 4.4a exists.
 - `context.on("page")` closes popups. `page.on("dialog")` dismisses dialogs. All are logged. A navigation that a popup attempts does not count against the scanned page.
 
+### 4.4c Memory discipline [Must]
+
+The Free Render instance has 512 MB and Chromium is what fills it. Measured locally with proportional memory (PSS): one browser with one page used about 400 MB for example.com, 480 MB for Wikipedia and 720 MB for bbc.com. The rules below are structural, in `scan/browser.ts`, which is the only module that opens a browser:
+
+- **One browser at a time.** A module-level flag makes `launchContained` throw `BrowserBusyError` while another browser runs. The scan lock already prevents this, so it is the second line of defence. `close()` is idempotent and frees the flag exactly once, including when the deadline timer and the `finally` block both call it.
+- **One page at a time, closed after use.** `ContainedBrowser` exposes no browser, context or page. The only way to get a page is `withPage(fn)`, which throws `PageBusyError` if a page is open, always closes the page afterwards (even when `fn` throws) and frees its renderer before the next page opens. No page exists between uses.
+- **Page limit.** `withPage` throws `PageLimitError` after `maxPages` pages. A page whose work failed still counts, so errors cannot be used to open extra pages. `MAX_PAGES` is a setting from 1 to 5, default 2.
+- **Nothing is hidden to save memory.** No flag disables images, scripts or media, no heap cap, no site-isolation changes. A test loads a page with a good and a missing image and asserts both are requested and the missing one is broken. Another asserts a list of forbidden launch flags is absent.
+
+Measured effect on a three-page crawl (Wikipedia, bbc.com, Wikipedia; Chromium PSS peak, two rounds): 729 and 671 MB with the pages kept open together, 594 and 541 MB one at a time with each page closed. That is about 130 MB (18 to 20 percent). Flags that were tried and rejected: `--js-flags=--max-old-space-size=192` saved about 50 MB but makes heavy pages crash, which would show up as false findings. `--disable-extensions`, `--disk-cache-size` and `--media-cache-size` were within noise. Even with these savings a heavy site can approach the 512 MB limit, so `MAX_PAGES` defaults to 2 and a larger instance is the real fix for larger scans.
+
 ### 4.4a Redirect preflight [Safety]
 
 `scan/redirect-chain.ts`: before the browser opens any URL, `followRedirects` requests it with `undici` through the egress guard, one hop at a time (max 5), without reading bodies. It stops at the first hop that leaves the site (`redirected_off_site`) or that the guard refuses (`blocked_target`), so the browser never contacts the other site. Every `page.goto` in the crawler runs this first.
@@ -238,7 +249,7 @@ start(url) ->
 
 The overall deadline is one timer inside `visitStartPage` that covers the redirect preflight, the browser launch, the page load and the screenshot. When it fires it aborts the preflight and closes the browser and the guard together, and the visit reports `timeout`. Tested with a fixture route that never answers. On abort the runner stops cleanly, builds a report from what it has, and sets `stopReason: "timeout"`.
 
-Page selection: same-site `<a href>` in DOM order, links inside `nav`, `header` and `[role=navigation]` first, skipping file extensions and denylisted paths (`/logout`, `/signout`, `/cart`, `/checkout`, `/delete`), up to 4 more pages.
+Page selection: same-site `<a href>` in DOM order, links inside `nav`, `header` and `[role=navigation]` first, skipping file extensions and denylisted paths (`/logout`, `/signout`, `/cart`, `/checkout`, `/delete`), up to `MAX_PAGES - 1` more pages. `MAX_PAGES` defaults to 2 and cannot exceed 5.
 
 A visited non-start page that returns 4xx/5xx becomes a `broken_link` finding with the same dedupe key the link checker uses, so it appears once. The scan carries on.
 
@@ -457,7 +468,8 @@ A small Express app, used only by tests, with planted problems:
 | Risk | Mitigation |
 |---|---|
 | Public open-URL endpoint before the guard exists | Hardcoded proof first, requirement 2.9, deployed smoke test in Task 3 |
-| Memory or cold start too high on the chosen host | Task 1 measured on Render Free: a cold start after idle took 33 s, a fresh Chromium screenshot 3 to 5 s. The 90 s scan clock starts only once the scan runs, but the user's first request can wait 30+ s. The web app needs a "waking the ghost" state and a POST timeout of at least 60 s. A paid always-on plan removes the cold start |
+| Memory too high on the 512 MB Free tier | Memory discipline (4.4c): one browser, one page, pages closed after use, `MAX_PAGES` default 2. Measured peaks are in 4.4c. A larger instance is the real fix |
+| Cold start too high on the chosen host | Task 1 measured on Render Free: a cold start after idle took 33 s, a fresh Chromium screenshot 3 to 5 s. The 90 s scan clock starts only once the scan runs, but the user's first request can wait 30+ s. The web app needs a "waking the ghost" state and a POST timeout of at least 60 s. A paid always-on plan removes the cold start |
 | Redirect hops bypass Playwright routing | Redirect preflight through the guard (4.4a), plus fail-closed final-URL check |
 | WebRTC or QUIC skip the proxy over UDP | Launch flags in 4.4, tested with a raw TCP trap |
 | Wrong `ipaddr.js` copy loaded | Startup self-check and Dockerfile version assertion (4.4b) |

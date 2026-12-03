@@ -20,13 +20,19 @@ const stopSweeper = store.startSweeper();
 const lock = new ScanLock();
 // The only policy production ever uses: real address rules and real DNS.
 const policy = PRODUCTION_POLICY;
-const runner = createRunner({ store, policy, scanTimeoutMs: config.scanTimeoutMs });
+const runner = createRunner({
+  store,
+  policy,
+  scanTimeoutMs: config.scanTimeoutMs,
+  maxPages: config.maxPages,
+});
 const app = createApp({ config, store, runner, lock, policy });
 
 const server = app.listen(config.port, "0.0.0.0", () => {
   log("info", "scanner listening", {
     port: config.port,
     trustProxyHops: config.trustProxyHops,
+    maxPages: config.maxPages,
     commit: config.commit ?? "unknown",
   });
 });

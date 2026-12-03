@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Default page limit. Small on purpose: Chromium is what fills the 512 MB host. */
+export const DEFAULT_MAX_PAGES = 2;
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   /** Comma-separated list of web origins allowed to call the API from a browser. Empty means none. */
@@ -9,6 +12,11 @@ const envSchema = z.object({
   SCAN_RATE_LIMIT_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(6),
   READ_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(10_000).default(240),
   SCAN_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(300_000).default(90_000),
+  /**
+   * Most pages one scan may open, including the start page. 1 to 5.
+   * The default of 2 suits the 512 MB free Render instance. Raise it (up to 5) on a bigger one.
+   */
+  MAX_PAGES: z.coerce.number().int().min(1).max(5).default(DEFAULT_MAX_PAGES),
   RESULT_TTL_MS: z.coerce.number().int().min(60_000).max(86_400_000).default(1_800_000),
   /** Set by Render. Shown by /healthz so a deploy can be identified. */
   RENDER_GIT_COMMIT: z.string().max(64).optional(),
@@ -21,6 +29,8 @@ export interface Config {
   scanRateLimitPerHour: number;
   readRateLimitPerMinute: number;
   scanTimeoutMs: number;
+  /** Most pages one scan may open, 1 to 5. */
+  maxPages: number;
   resultTtlMs: number;
   /** First 7 characters of the deployed commit, when known. */
   commit?: string;
@@ -71,6 +81,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     scanRateLimitPerHour: e.SCAN_RATE_LIMIT_PER_HOUR,
     readRateLimitPerMinute: e.READ_RATE_LIMIT_PER_MINUTE,
     scanTimeoutMs: e.SCAN_TIMEOUT_MS,
+    maxPages: e.MAX_PAGES,
     resultTtlMs: e.RESULT_TTL_MS,
   };
   if (e.RENDER_GIT_COMMIT) config.commit = e.RENDER_GIT_COMMIT.slice(0, 7);
