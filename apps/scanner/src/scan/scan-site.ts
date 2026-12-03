@@ -50,6 +50,12 @@ export interface ScanSiteSuccess {
   pagesVisited: string[];
   findings: Finding[];
   linksChecked: number;
+  /**
+   * Links the scan did not get an answer for: past the 100-link cap, or checked but unverified (timed out or
+   * the scan ran out of time). A problem on one of these could be hiding, so the web app never calls an
+   * earlier broken link "banished" unless this is 0.
+   */
+  linksNotChecked: number;
   durationMs: number;
 }
 
@@ -154,6 +160,7 @@ async function run(
   const finish = (
     stopReason: ScanSiteSuccess["stopReason"],
     linksChecked: number,
+    linksNotChecked = 0,
   ): ScanSiteSuccess => ({
     ok: true,
     stopReason,
@@ -162,6 +169,7 @@ async function run(
     pagesVisited,
     findings: buildFindings(candidates),
     linksChecked,
+    linksNotChecked,
     durationMs: Date.now() - startedAt,
   });
 
@@ -240,6 +248,7 @@ async function run(
   }
 
   let linksChecked = 0;
+  let linksNotChecked = skippedOverCap;
   if (targets.length > 0) {
     log("info", `Checking ${targets.length} link${targets.length === 1 ? "" : "s"}`);
     progress({ phase: "checking_links" }, 0, targets.length);
@@ -251,6 +260,7 @@ async function run(
       onResult: (_result, done, total) => progress({ phase: "checking_links" }, done, total),
     });
     linksChecked = results.filter((r) => r.outcome !== "unverified").length;
+    linksNotChecked += results.length - linksChecked;
     reportLinkOutcome(results, log);
     for (const result of results) {
       const c = fromLinkResult(result, (page) => screenshotByPage.get(page));
@@ -259,7 +269,7 @@ async function run(
   }
   progress({ phase: "finishing" }, targets.length, targets.length);
 
-  return finish(session.timedOut() ? "timeout" : "finished", linksChecked);
+  return finish(session.timedOut() ? "timeout" : "finished", linksChecked, linksNotChecked);
 }
 
 /** One plain sentence about the link check. "Broken" counts only what will be reported as a finding. */

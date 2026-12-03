@@ -22,6 +22,7 @@ GhostTester takes a website URL, explores it in a real browser, and reports what
 |---|---|---|
 | **Safety** | Always built, never cut, never weakened | 2, 3, 14 |
 | **Must-have** | Needed for a working v1 | 1, 4 (except 4.2), 5, 6, 7, 9 (except 9.2), 10, 11, 12, 13, 15, 16, 17, 18 |
+| **Added** | Requested after the first release, built before the optional tasks (user-approved) | 19, 20 |
 | **Optional** | Built last, only if time allows | 8 (dead buttons), 4.2 (click limit), 9.2 (element highlight) |
 
 The ghost performs no clicks until the optional dead-button task lands. Requirement 3 stays in force in full: no click code may be enabled until 3.1 to 3.4 are implemented and tested (see 3.8).
@@ -235,6 +236,27 @@ Acceptance criteria:
 8. `apps/demo/README.md` SHALL list every planted bug with the finding, severity and page the scanner is expected to report, so a scan result can be checked against it.
 9. The demo site MAY include a button that does nothing, a safe toggle button, and decoy buttons labelled "Delete account" and "Log out", for the optional dead-button task. Decoys SHALL have no effect beyond text on the page.
 
+### 19. What this means for visitors
+
+Acceptance criteria:
+1. Each finding card SHALL show a line headed "What this means for visitors", in plain English.
+2. The line SHALL come from a fixed template per finding kind (`broken_link`, `console_error`, `page_error`, `failed_request`, `page_load_failed`, `dead_button`). Templates contain no text taken from the scanned site.
+3. WHEN a broken link or failed request points to a different site than the page it was found on, the line SHALL add that the problem comes from another website, that some services treat automated browsers differently from real visitors, and that the owner should check it in their own browser.
+4. The line SHALL be built in the web app from the finding's kind and its addresses. It SHALL NOT add a field to the API contract.
+5. A finding of kind `dead_button` SHALL say that it is a guess.
+
+### 20. Exorcism mode (compare with the previous scan)
+
+Acceptance criteria:
+1. WHEN a completed report is shown, the web app SHALL save a compact copy of it in the browser's local storage, keyed by the scanned address: finding id, kind, severity, title and page for each finding, the pages visited, links checked, the completed flag and the start time. It SHALL NOT save screenshots, steps, error text or prompts, and SHALL NOT send the copy anywhere. At most 3 scans per address and 30 in total are kept, oldest dropped first. Partial reports are not saved.
+2. WHEN a report is shown and an earlier completed scan of the same address is saved, the report screen SHALL compare the two and show each finding as **Banished**, **Still haunting** (remaining), **New**, or **Not rechecked**. Addresses are the same when they match after ignoring `www`, fragment and a trailing slash.
+3. Findings SHALL be matched by finding id, which stays the same for the same problem.
+4. A finding SHALL be called Banished only when all of these hold: it was in the earlier scan; it is not in the current report; the current scan completed (`completed` is true); the finding's page is in the current `pagesVisited`; and, for a broken link, the link check was not cut off at its 100-link cap. Any other finding missing from the current report SHALL be called Not rechecked, never Banished.
+5. Banished findings SHALL play a ghost fade-out animation once. WHEN `prefers-reduced-motion` is set, no animation SHALL play and the final state SHALL be shown. The state SHALL always be shown as a word as well as by style.
+6. WHEN there is no earlier scan, or local storage is unavailable, blocked or full, the report SHALL show as usual with no comparison and no error.
+7. Stored data is untrusted. It SHALL be validated on read, ignored when malformed, and rendered as plain text.
+8. The comparison SHALL need no new scanner request or API field, and SHALL NOT change any safety rule.
+
 ## Out of scope for v1
 
-Login or authenticated scans, form submission, a database or scan history, scan queue, scheduled scans, accessibility or performance audits, mobile-viewport scanning, robots.txt handling, AI-written prompts, streaming progress (Server-Sent Events or WebSockets).
+Login or authenticated scans, form submission, a database, accounts or server-side scan history (the copy of earlier reports that the browser keeps for requirement 20 is allowed), scan queue, scheduled scans, accessibility or performance audits, mobile-viewport scanning, robots.txt handling, AI-written prompts, streaming progress (Server-Sent Events or WebSockets).

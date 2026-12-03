@@ -390,6 +390,8 @@ loading --GET ok, running--> scanning --poll--> scanning
 
 `HomeScreen`, `UrlForm`, `ConsentCheckbox`, `ScanningView` (`GhostSvg`, `LogPanel`, `LatestShot`, `ProgressBar`), `ReportView` (`ScoreRing`, `SeverityCounts`, `FindingCard`, `CopyPromptButton`, `EmptyReport`), `ErrorPanel`, `Skeleton`.
 
+`FindingCard` also shows `VisitorImpact` (requirement 19). `ReportView` shows `ExorcismSummary` and `BanishedList` (requirement 20) above the findings when a comparison exists, and `FindingCard` takes an optional `status` tag ("Still haunting" or "New").
+
 ### 5.4 Libraries and helpers
 
 - `lib/api.ts`: `createScan`, `getScan`, `screenshotUrl`. Maps error codes to messages.
@@ -398,6 +400,19 @@ loading --GET ok, running--> scanning --poll--> scanning
 - `lib/normalize-url.ts`: adds `https://` when missing a scheme, trims whitespace.
 
 The web app does not validate safety. It only improves input. The scanner is the authority.
+
+### 5.5a Visitor impact line (requirement 19) [Added]
+
+`lib/impact.ts`: `visitorImpact(finding)` returns one string from a fixed table keyed by `finding.kind`. No site text is used. When `error.url` (or the link target) has a different host from `pageUrl`, ignoring `www`, a second sentence says it comes from another website, that some services treat automated browsers differently, and to check in your own browser. It is built in the web app on purpose: it is presentation, needs no scanner deploy, and changes no contract. Wording is hedged ("can", "may") because the scanner knows what failed but not what a visitor would have seen.
+
+### 5.5b Exorcism mode (requirement 20) [Added]
+
+- `lib/history.ts`: reads and writes one local-storage item (`ghosttester.history.v1`) holding `StoredScan[]`. Reads are validated field by field and anything malformed is dropped. Every storage call is in `try/catch`, so a blocked or full store means "no history", never an error. Caps: 3 scans per address, 30 in total.
+- `lib/exorcism.ts`: pure `compareScans(previous, current)`. `current` is the live report, `previous` the newest saved completed scan of the same address that started earlier. Returns `banished`, `remaining`, `fresh` and `notRechecked`.
+- `lib/usePreviousScan.ts` (client): on a done report, finds the previous scan, computes the comparison, then saves the current scan if it completed. Saving is idempotent by `scanId`, so a reload or React strict mode gives the same answer.
+- Matching is by finding id. Banished needs all of: in previous, absent now, `completed`, the finding's page in `pagesVisited` (compared by page key: no fragment, no trailing slash, `www` ignored), and for `broken_link` fewer than 100 links checked. Anything else missing is Not rechecked. A partial scan therefore never banishes anything, and neither does a scan that no longer reaches the page.
+- Caveat shown in the README: "Banished" means "not seen this time on a complete scan that visited the page". A problem that appears only some of the time can be banished by luck, and a console message that changes its wording shows up as one banished and one new.
+- Animation: `banish` keyframes in `globals.css` run once (about 1.6 s, the ghost drifts up and fades). The base style is the final dimmed state, so with `prefers-reduced-motion` (animations disabled globally) the same final state shows without movement.
 
 ### 5.5 Log display
 

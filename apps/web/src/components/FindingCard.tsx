@@ -3,11 +3,23 @@
 import { useState } from "react";
 import { screenshotUrl } from "../lib/api";
 import { pagePath, SEVERITY } from "../lib/format";
+import { visitorImpact } from "../lib/impact";
 import type { Finding } from "../lib/types";
 import { CopyPromptButton } from "./CopyPromptButton";
 
 /** Every string from the scanned site is rendered as React text, never as HTML. */
-export function FindingCard({ finding, scanId }: { finding: Finding; scanId: string }) {
+export type FindingStatus = "remaining" | "new";
+
+export function FindingCard({
+  finding,
+  scanId,
+  status,
+}: {
+  finding: Finding;
+  scanId: string;
+  /** Set by exorcism mode when this report was compared with an earlier scan. */
+  status?: FindingStatus;
+}) {
   const sev = SEVERITY[finding.severity];
   const [shotFailed, setShotFailed] = useState(false);
   const errorLine = [finding.error.status ? `${finding.error.status}` : "", finding.error.message]
@@ -21,6 +33,11 @@ export function FindingCard({ finding, scanId }: { finding: Finding; scanId: str
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tracking-wide uppercase">
         <span className={`${sev.text} font-semibold`}>{sev.word}</span>
+        {status ? (
+          <span className="rounded border border-ghost px-1.5 py-0.5 text-ghost">
+            {status === "new" ? "New" : "Still haunting"}
+          </span>
+        ) : null}
         {finding.confidence === "possible" ? (
           <span className="rounded border border-spirit px-1.5 py-0.5 text-spirit">Possible</span>
         ) : null}
@@ -35,6 +52,11 @@ export function FindingCard({ finding, scanId }: { finding: Finding; scanId: str
           {errorLine}
         </p>
       ) : null}
+
+      <div className="mt-3">
+        <h4 className="text-sm font-semibold">What this means for visitors</h4>
+        <p className="mt-1 text-sm break-words text-muted">{visitorImpact(finding)}</p>
+      </div>
 
       <details className="group mt-3">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm text-spirit">

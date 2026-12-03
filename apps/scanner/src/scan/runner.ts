@@ -87,7 +87,12 @@ export function createRunner(deps: RunnerDeps): Runner {
       completed: result.completed,
       stopReason: result.stopReason,
       pagesVisited: result.pagesVisited,
-      stats: { pages: result.pagesVisited.length, clicks: 0, linksChecked: result.linksChecked },
+      stats: {
+        pages: result.pagesVisited.length,
+        clicks: 0,
+        linksChecked: result.linksChecked,
+        linksNotChecked: result.linksNotChecked,
+      },
       score: computeScore(counts),
       findings: result.findings,
     };
