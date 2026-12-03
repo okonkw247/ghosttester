@@ -6,6 +6,8 @@ export const MAX_PER_ADDRESS = 3;
 export const MAX_TOTAL = 30;
 
 const MAX_TEXT = 300;
+/** The scanner accepts addresses up to 2048 characters, and a cut-off address would never match the live report. */
+const MAX_URL = 2200;
 const MAX_FINDINGS = 200;
 const MAX_PAGES = 20;
 
@@ -27,15 +29,15 @@ function getStorage(): Storage | undefined {
   }
 }
 
-const text = (v: unknown): string | undefined =>
-  typeof v === "string" ? v.slice(0, MAX_TEXT) : undefined;
+const text = (v: unknown, max = MAX_TEXT): string | undefined =>
+  typeof v === "string" ? v.slice(0, max) : undefined;
 
 function readFinding(v: unknown): StoredFinding | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const o = v as Record<string, unknown>;
   const id = text(o.id);
   const title = text(o.title);
-  const pageUrl = text(o.pageUrl);
+  const pageUrl = text(o.pageUrl, MAX_URL);
   if (!id || title === undefined || pageUrl === undefined) return undefined;
   if (typeof o.kind !== "string" || !KINDS.includes(o.kind)) return undefined;
   if (typeof o.severity !== "string" || !SEVERITIES.includes(o.severity)) return undefined;
@@ -47,7 +49,7 @@ function readScan(v: unknown): StoredScan | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const o = v as Record<string, unknown>;
   const scanId = text(o.scanId);
-  const targetUrl = text(o.targetUrl);
+  const targetUrl = text(o.targetUrl, MAX_URL);
   const startedAt = text(o.startedAt);
   if (!scanId || !targetUrl || !startedAt || Number.isNaN(Date.parse(startedAt))) return undefined;
   if (typeof o.completed !== "boolean") return undefined;
@@ -60,7 +62,7 @@ function readScan(v: unknown): StoredScan | undefined {
   }
   const pagesVisited: string[] = [];
   for (const p of o.pagesVisited) {
-    const page = text(p);
+    const page = text(p, MAX_URL);
     if (page === undefined) return undefined;
     pagesVisited.push(page);
   }

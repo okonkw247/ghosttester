@@ -23,6 +23,7 @@ Every task is labelled **MUST-HAVE** or **OPTIONAL**. All must-haves come first 
 | 9 | README, deployment and final end-to-end run | MUST-HAVE | 1 to 8 |
 | 13 | "What this means for visitors" line on each finding | ADDED | 6, 7 |
 | 14 | Exorcism mode: compare with the previous scan in the browser | ADDED | 6, 7, 13 |
+| 15 | "What the ghost checked" box and README proof section | ADDED | 5, 6, 9 |
 | 10 | Dead-button detection ("possible") | OPTIONAL | 9 |
 | 11 | Element highlight in screenshots | OPTIONAL | 9 |
 | 12 | Visual polish | OPTIONAL | 9 |
@@ -296,6 +297,21 @@ Both are web-only. They change no scanner code, no API field and no safety rule.
   **Commit point:** `feat(web): exorcism mode compares a rescan with the previous report`
 
   _Req 20.1-20.8_
+
+---
+
+- [x] 15. "What the ghost checked" box and README proof section — **ADDED**
+
+  - [x] 15.1 Requirement 21 and design 5.5c.
+  - [x] 15.2 `CheckedBox` (web only, no scanner change) with 12 tests: numbers come from the report (3 pages, 37 links in the test, not the demo's), per-check counts, links with no answer, older scanner without `linksNotChecked`, click count, page limit given and not given, timed-out and start-page-failed scans, hostile page addresses.
+  - [x] 15.3 README "Proof" section from measured results (test counts from a fresh run, the deployed smoke test, live demo scans, task 1 and 3.13 measurements).
+  - [x] 15.4 Real-browser check on a local scanner scanning the live demo: the box shows 2 pages, 6 links, 2 / 1 / 1 / 2 problems per check, no clicks, page limit 2; no overflow at 360, 768 and 1280 px. The 75-combination responsive script (including long addresses and landscape phones) still finds no overflow, no text under 13 px and no tap target under 44 px.
+
+  **Verify:** `npm test` and `npm run typecheck` pass.
+
+  **Commit point:** `feat(web): what the ghost checked box, README proof section`
+
+  _Req 21.1-21.6_
 
 ---
 

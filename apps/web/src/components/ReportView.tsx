@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { formatDuration, pagePath, plural } from "../lib/format";
+import { formatDuration, plural } from "../lib/format";
 import type { Report, Severity } from "../lib/types";
 import { primaryButton } from "./ErrorPanel";
 import { usePreviousScan } from "../lib/usePreviousScan";
+import { CheckedBox } from "./CheckedBox";
 import { ExorcismPanel } from "./ExorcismPanel";
 import { FindingCard } from "./FindingCard";
 import { GhostSvg } from "./GhostSvg";
@@ -23,7 +24,7 @@ function partialNote(report: Report): string | null {
   return "The scan stopped early, so this report may be missing problems.";
 }
 
-export function ReportView({ report }: { report: Report }) {
+export function ReportView({ report, pagesMax }: { report: Report; pagesMax?: number }) {
   const { score } = report;
   const pending = score.label === "pending";
   const note = partialNote(report);
@@ -42,7 +43,7 @@ export function ReportView({ report }: { report: Report }) {
           {ORDER.map((s) => `${score.counts[s]} ${s}`).join(" · ")}
         </p>
         {!pending && score.formula ? (
-          <p className="font-mono text-xs break-words text-muted">{score.formula}</p>
+          <p className="font-mono text-[13px] wrap-anywhere text-muted">{score.formula}</p>
         ) : null}
         <p className="text-sm text-muted">
           <span className="break-all">{report.targetUrl}</span>
@@ -95,18 +96,7 @@ export function ReportView({ report }: { report: Report }) {
         </section>
       )}
 
-      {report.pagesVisited.length > 0 ? (
-        <section aria-labelledby="pages-title">
-          <h2 id="pages-title" className="text-sm font-semibold">
-            Pages visited
-          </h2>
-          <ul className="mt-1 space-y-1 font-mono text-xs break-all text-muted">
-            {report.pagesVisited.map((p) => (
-              <li key={p}>{pagePath(p)}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <CheckedBox report={report} pagesMax={pagesMax} />
 
       <Link href={again} className={`${primaryButton} w-full`}>
         Scan again

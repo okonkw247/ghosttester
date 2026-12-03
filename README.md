@@ -34,6 +34,10 @@ Version one has no clicking. The ghost visits pages and watches.
 | Failed request      | Images, scripts, `fetch` and other requests that end in an error status or no response                                                                       |
 | Page failed to load | The start page does not load (reported as critical)                                                                                                          |
 
+The report ends with a **What the ghost checked** box built from the scan's own data: pages visited, links checked,
+the checks run and how many problems each found, and what was not checked (no clicks, forms or logins, and the page
+limit).
+
 Each finding has a severity, a screenshot, numbered steps, the error text, a plain-English line headed
 **What this means for visitors**, and a **Copy fix prompt** button. The visitor line comes from a fixed template per
 kind of finding. When the problem comes from another website, it adds that some services treat automated browsers
@@ -120,6 +124,33 @@ Known limitations:
 - **Cold start.** After it has been idle for a while, the free Render instance needs about 30 seconds to wake up (measured at 33 s).
 - Some scanner connection lines can appear as `Refused connection to (malformed)` in the log on Render. It is
   cosmetic, scans are not affected, and it is listed under Known issues in `.kiro/specs/ghosttester/tasks.md`.
+
+## Proof
+
+Measured on 2026-12-03 from this repository and the live deployment. Reproduce with the commands under the table.
+
+| What                                                 | Result                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scanner tests                                        | 1028 pass in 28 files (395 safety unit tests, 134 end-to-end tests that drive a real Chromium)                                                                                                                                                                                                                                                                         |
+| Web tests                                            | 134 pass in 13 files                                                                                                                                                                                                                                                                                                                                                   |
+| Safety unit tests                                    | url-validate 127, ip-policy 100, egress-proxy 68, action-url 58, request-policy 24, resolve 14, self-check 4                                                                                                                                                                                                                                                           |
+| Safety end-to-end tests (production address policy)  | 28 pass: a fixture on `127.0.0.1` is refused, Chromium's `<-loopback>` setting is proven, redirects to another site or loopback are stopped, DNS rebinding is refused, a script that navigates off-site or to `file://` is stopped, a WebSocket to loopback does not skip the guard, popups closed, downloads cancelled                                                |
+| Demo site, local end-to-end                          | The default 2-page scan reports exactly the six planted bugs and nothing else. At 1 page it finds 4, at 5 pages the same 6. Only GET and HEAD were sent to the site, zero clicks, never more than the page limit, never more than one Chromium page, no Chromium process left behind                                                                                   |
+| Deployed smoke test (live scanner, commit `c96418f`) | 32 checks, 0 failures: 17 refused inputs (localhost, `127.0.0.1`, the cloud metadata address, `[::1]`, `0x7f.1`, decimal `2130706433`, private ranges, `file://`, `ftp://`, credentials in the URL, port 8443, a missing consent flag, a foreign Origin), CORS for the web app's origin, and a real scan of `https://example.com` that finished with a JPEG screenshot |
+| Live demo scan                                       | Score 58 "Haunted", 3 high and 3 medium findings, a fix prompt on each. 5.7 to 6.2 s on Render in three runs, 1.6 to 2.0 s on a local scanner                                                                                                                                                                                                                          |
+| Render Free (512 MB)                                 | Cold start after idle 33 s. A fresh Chromium capture took 3.2 s and 4.7 s (two samples)                                                                                                                                                                                                                                                                                |
+| Memory                                               | One browser and one page at a time, pages closed after use, used about 130 MB (18 to 20 percent) less Chromium memory on a three-page crawl                                                                                                                                                                                                                            |
+| Screens                                              | 15 screens checked at 360, 768, 1280 and two landscape phone sizes, with long addresses: 75 combinations with no horizontal overflow, no text under 13 px and no tap target under 44 px                                                                                                                                                                                |
+| Dependencies                                         | `npm audit`: 0 vulnerabilities                                                                                                                                                                                                                                                                                                                                         |
+
+```bash
+npm test                                                   # both apps
+node apps/scanner/scripts/smoke.mjs https://ghosttester.onrender.com --origin https://ghosttester-web.vercel.app
+```
+
+The tests also found real bugs while the project was built (a guard bypass through `http.request`, a browser
+shutdown race, a link-checker retry that only worked for `https://`). They are listed in
+[`docs/kiro-usage.md`](docs/kiro-usage.md).
 
 ## The demo site
 
