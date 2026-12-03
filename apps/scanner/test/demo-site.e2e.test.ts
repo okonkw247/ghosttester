@@ -261,7 +261,7 @@ describe("demo site: what a browser sees, page by page", () => {
       }
     }
     const broken = [...found].filter(([, status]) => status !== 200).map(([href]) => href);
-    expect(broken).toEqual(["/pricing-old.html"]);
+    expect(broken).toEqual([]); // TEMP-VIDEO: ["/pricing-old.html"] when bug 1 is not fixed
   });
 
   it("the buttons are harmless: no request, no navigation, only text on the page", async () => {
