@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Finding, FindingKind, Severity } from "../types.js";
+import { buildFixPrompt } from "./fix-prompt.js";
 import { cleanBlock, cleanLine, displayUrl } from "./sanitize.js";
 
 /**
@@ -162,13 +163,12 @@ export function sortFindings(findings: readonly Finding[]): Finding[] {
 }
 
 /**
- * Candidates to findings: merge duplicates, add title, steps and expected text, sort.
- * The fix prompt stays empty here. Task 7 fills it in.
+ * Candidates to findings: merge duplicates, add title, steps, expected text and fix prompt, sort.
  */
 export function buildFindings(candidates: readonly Candidate[]): Finding[] {
   const findings = mergeCandidates(candidates).map((c): Finding => {
     const text = describe(c);
-    return {
+    const finding: Omit<Finding, "fixPrompt"> = {
       id: findingId(c.key),
       kind: c.kind,
       severity: c.severity,
@@ -180,8 +180,8 @@ export function buildFindings(candidates: readonly Candidate[]): Finding[] {
       expected: EXPECTED[c.kind],
       screenshotId: c.screenshotId,
       occurrences: c.occurrences,
-      fixPrompt: "",
     };
+    return { ...finding, fixPrompt: buildFixPrompt(finding) };
   });
   return sortFindings(findings);
 }

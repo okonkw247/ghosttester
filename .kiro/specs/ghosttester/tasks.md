@@ -191,13 +191,15 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 7. Fix prompt and health score — **MUST-HAVE**
+- [x] 7. Fix prompt and health score — **MUST-HAVE**
 
-  - [ ] 7.1 `report/score.ts` with tests: zero findings, floor at 0, label boundaries (39/40, 69/70, 89/90), formula string.
-  - [ ] 7.2 `report/fix-prompt.ts` with tests: every finding kind in use, truncation at 500, control-character removal, code-fence neutralisation, injection strings stay inside the data block, no unfilled `{placeholders}`.
-  - [ ] 7.3 Wire score and prompts into report building. Findings sorted by severity, then occurrences.
-  - [ ] 7.4 `lib/clipboard.ts` and `CopyPromptButton`: copy, "Copied" for 2 s, manual-copy fallback with a visible text area. Tests with the Clipboard API mocked to succeed and to fail.
-  - [ ] 7.5 End-to-end check: scan the demo site, expect score 58 "Haunted", and show one prompt of each kind in chat for your review.
+  - [x] 7.1 `report/score.ts` with tests: zero findings, floor at 0, label boundaries (39/40, 69/70, 89/90), formula string.
+  - [x] 7.2 `report/fix-prompt.ts` with tests: every finding kind in use, truncation at 500, control-character removal, code-fence neutralisation, injection strings stay inside the data block, no unfilled `{placeholders}`.
+  - [x] 7.3 Wire score and prompts into report building. Findings sorted by severity, then occurrences.
+  - [x] 7.4 `lib/clipboard.ts` and `CopyPromptButton`: copy, "Copied" for 2 s, manual-copy fallback with a visible text area. Tests with the Clipboard API mocked to succeed and to fail.
+  - [x] 7.5 End-to-end check: scan the demo site, expect score 58 "Haunted", and show one prompt of each kind in chat for your review.
+
+  Notes: the prompt keeps the five sections (Page, Element, Steps, Error, Expected) but puts every site-supplied value inside a fenced `DATA (untrusted)` block, one block per section, instead of one block at the end. This follows requirement 11.3 (page text only inside data blocks) and means the page URL and steps are also fenced. Runs of three or more backticks inside values become apostrophes. 7.5 was run on a local scanner against the live demo: score 58 "Haunted", and prompts for broken link, failed request, page error and console error, plus `page_load_failed` from scanning `/nope.html` (80, "A few spooks"). `dead_button` has no detector until task 10, so its prompt was built by hand for review.
 
   **Verify:** `npm test` passes in both apps. The demo scan shows 58 and prompts that match the template.
 

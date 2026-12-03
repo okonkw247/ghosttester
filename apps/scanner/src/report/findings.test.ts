@@ -137,7 +137,7 @@ describe("buildFindings: one of each kind", () => {
   const byKey = (kind: string, severity?: string) =>
     findings.find((f) => f.kind === kind && (severity === undefined || f.severity === severity))!;
 
-  it("gives every finding an id, a title, steps, error text, expected text, a screenshot and an empty prompt", () => {
+  it("gives every finding an id, a title, steps, error text, expected text, a screenshot and a fix prompt", () => {
     expect(findings).toHaveLength(6);
     for (const f of findings) {
       expect(f.id).toMatch(/^[A-Za-z0-9_-]{10}$/);
@@ -147,7 +147,8 @@ describe("buildFindings: one of each kind", () => {
       expect(f.expected).toBe(EXPECTED[f.kind]);
       expect(f.screenshotId).toBe("shot00000aa");
       expect(f.confidence).toBe("confirmed");
-      expect(f.fixPrompt).toBe("");
+      expect(f.fixPrompt).toContain("DATA (untrusted)");
+      expect(f.fixPrompt).toContain(f.expected);
       expect(f.occurrences).toBe(1);
     }
   });
