@@ -178,7 +178,8 @@ describe("a successful scan, over HTTP", () => {
     expect(snap.report?.pagesVisited).toEqual([site("/"), site("/about")]);
     expect(snap.report?.findings).toEqual([]);
     expect(snap.report?.score).toMatchObject({
-      label: "pending",
+      value: 100,
+      label: "Spotless",
       counts: { critical: 0, high: 0, medium: 0, low: 0 },
     });
     expect(snap.log.map((l) => l.message)).toEqual(

@@ -204,13 +204,13 @@ describe("the default scan (2 pages) finds exactly the six planted bugs", () => 
     for (const shot of run.shots) expect([...shot.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
   });
 
-  it("gives every finding steps, an error, the expected behaviour and an empty prompt", () => {
+  it("gives every finding steps, an error, the expected behaviour and a fix prompt", () => {
     for (const f of run.result.findings) {
       expect(f.steps.length).toBeGreaterThanOrEqual(3);
       expect(f.steps[0]).toMatch(/^Open http/);
       expect(f.error.message.length).toBeGreaterThan(0);
       expect(f.expected.length).toBeGreaterThan(10);
-      expect(f.fixPrompt).toBe("");
+      expect(f.fixPrompt).toContain("DATA (untrusted)");
       expect(f.confidence).toBe("confirmed");
       expect(f.occurrences).toBe(1);
     }

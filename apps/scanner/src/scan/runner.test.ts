@@ -78,11 +78,22 @@ describe("createRunner: a finished scan", () => {
     expect(snap.report?.score.counts).toEqual({ critical: 0, high: 1, medium: 2, low: 0 });
   });
 
-  it("marks the score as pending, because the real score arrives in task 7", async () => {
-    const { store, lock, runner, id, release } = setup(async () => success());
+  it("puts the score, its label and the formula in the report", async () => {
+    const findings = buildFindings([
+      candidate({ kind: "page_error", severity: "high", key: "a" }),
+      candidate({ kind: "console_error", severity: "medium", key: "b" }),
+      candidate({ kind: "console_error", severity: "medium", key: "c" }),
+    ]);
+    const { store, lock, runner, id, release } = setup(async () => success({ findings }));
     runner.start(id, "https://example.com/", release);
     await untilReleased(lock);
-    expect(store.snapshot(id)!.report?.score).toMatchObject({ label: "pending", formula: "" });
+    // one high and two medium: 100 - (10 + 8) = 82
+    expect(store.snapshot(id)!.report?.score).toMatchObject({
+      value: 82,
+      label: "A few spooks",
+      formula: expect.stringContaining("20 x critical"),
+      counts: { critical: 0, high: 1, medium: 2, low: 0 },
+    });
   });
 
   it("logs how many problems were found, and when there were none", async () => {

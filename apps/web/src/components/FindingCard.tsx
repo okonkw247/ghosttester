@@ -72,7 +72,7 @@ export function FindingCard({ finding, scanId }: { finding: Finding; scanId: str
       </details>
 
       <div className="mt-3">
-        <CopyPromptButton disabled={finding.fixPrompt === ""} />
+        <CopyPromptButton prompt={finding.fixPrompt} />
       </div>
     </li>
   );

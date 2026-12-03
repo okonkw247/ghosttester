@@ -1,4 +1,5 @@
 import { countBySeverity } from "../report/findings.js";
+import { computeScore } from "../report/score.js";
 import { log as writeLog } from "../logger.js";
 import type { AddressPolicy } from "../safety/resolve.js";
 import type { ScanStore } from "../store/scan-store.js";
@@ -87,8 +88,7 @@ export function createRunner(deps: RunnerDeps): Runner {
       stopReason: result.stopReason,
       pagesVisited: result.pagesVisited,
       stats: { pages: result.pagesVisited.length, clicks: 0, linksChecked: result.linksChecked },
-      // The score and the fix prompts arrive in task 7. Until then the score is marked as pending.
-      score: { value: 0, label: "pending", formula: "", counts },
+      score: computeScore(counts),
       findings: result.findings,
     };
     log("info", "Scan complete");
