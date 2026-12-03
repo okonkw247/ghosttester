@@ -384,24 +384,24 @@ describe("scanning the demo site over HTTP, the way the web app will", () => {
     await demo.close();
   });
 
-  it("polls to done and returns the six planted findings, most severe first, each with a screenshot that can be fetched", async () => {
+  // TEMP-VIDEO: bug 1 (pricing-old.html) is fixed for the demo video, so five findings. Six when it is restored.
+  it("polls to done and returns the five remaining planted findings, most severe first, each with a screenshot that can be fetched", async () => {
     const accepted = await post(s.base, { url: `${demo.origin}/`, consent: true });
     expect(accepted.status).toBe(202);
     const snap = await pollUntilFinished(s.base, scanIdOf(accepted), 60_000);
 
     expect(snap.status).toBe("done");
     expect(snap.progress.percent).toBe(100);
-    expect(snap.progress.findings).toBe(6);
+    expect(snap.progress.findings).toBe(5);
     const report = snap.report!;
     expect(report).toMatchObject({
       completed: true,
       stopReason: "finished",
-      stats: { pages: 2, clicks: 0, linksChecked: 6 },
+      stats: { pages: 2, clicks: 0, linksChecked: 5 },
     });
     expect(report.pagesVisited.map((u) => new URL(u).pathname)).toEqual(["/", "/features.html"]);
-    expect(report.score.counts).toEqual({ critical: 0, high: 3, medium: 3, low: 0 });
+    expect(report.score.counts).toEqual({ critical: 0, high: 2, medium: 3, low: 0 });
     expect(report.findings.map((f) => f.severity)).toEqual([
-      "high",
       "high",
       "high",
       "medium",
@@ -409,7 +409,6 @@ describe("scanning the demo site over HTTP, the way the web app will", () => {
       "medium",
     ]);
     expect(report.findings.map((f) => f.kind).sort()).toEqual([
-      "broken_link",
       "broken_link",
       "console_error",
       "failed_request",
@@ -427,7 +426,7 @@ describe("scanning the demo site over HTTP, the way the web app will", () => {
       expect([...Buffer.from(await img.arrayBuffer()).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
     }
     expect(snap.log.map((l) => l.message)).toEqual(
-      expect.arrayContaining(["Checking 6 links", "Found 6 problems", "Scan complete"]),
+      expect.arrayContaining(["Checking 5 links", "Found 5 problems", "Scan complete"]),
     );
   });
 
