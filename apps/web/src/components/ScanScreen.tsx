@@ -20,7 +20,7 @@ export function ScanScreen({ id }: { id: string }) {
 
       {state.status === "done" ? (
         state.snapshot.report ? (
-          <ReportView report={state.snapshot.report} />
+          <ReportView report={state.snapshot.report} pagesMax={state.snapshot.progress.pagesMax} />
         ) : (
           <ErrorPanel
             title="The report is missing"

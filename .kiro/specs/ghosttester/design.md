@@ -405,6 +405,10 @@ The web app does not validate safety. It only improves input. The scanner is the
 
 `lib/impact.ts`: `visitorImpact(finding)` returns one string from a fixed table keyed by `finding.kind`. No site text is used. When `error.url` (or the link target) has a different host from `pageUrl`, ignoring `www`, a second sentence says it comes from another website, that some services treat automated browsers differently, and to check in your own browser. It is built in the web app on purpose: it is presentation, needs no scanner deploy, and changes no contract. Wording is hedged ("can", "may") because the scanner knows what failed but not what a visitor would have seen.
 
+### 5.5c "What the ghost checked" box (requirement 21) [Added]
+
+`CheckedBox` is a pure view of the `Report` plus the scan's `pagesMax` (taken from the snapshot's `progress.pagesMax`, because the report itself does not carry the page limit). It adds no scanner field. The per-check counts are the number of findings of each kind. The link limit (100) is a constant copied from the scanner and is only shown together with `stats.linksNotChecked`. It replaces the old "Pages visited" list at the bottom of the report.
+
 ### 5.5b Exorcism mode (requirement 20) [Added]
 
 - `lib/history.ts`: reads and writes one local-storage item (`ghosttester.history.v1`) holding `StoredScan[]`. Reads are validated field by field and anything malformed is dropped. Every storage call is in `try/catch`, so a blocked or full store means "no history", never an error. Caps: 3 scans per address, 30 in total.

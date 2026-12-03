@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeFinding, makeReport } from "../lib/fixtures";
 import { ReportView } from "./ReportView";
@@ -95,7 +95,10 @@ describe("ReportView", () => {
         })}
       />,
     );
-    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const findings = screen.getByRole("region", { name: "Findings" });
+    const titles = within(findings)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent);
     expect(titles).toEqual(["First", "Second"]);
   });
 });

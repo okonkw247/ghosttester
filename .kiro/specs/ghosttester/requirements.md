@@ -22,7 +22,7 @@ GhostTester takes a website URL, explores it in a real browser, and reports what
 |---|---|---|
 | **Safety** | Always built, never cut, never weakened | 2, 3, 14 |
 | **Must-have** | Needed for a working v1 | 1, 4 (except 4.2), 5, 6, 7, 9 (except 9.2), 10, 11, 12, 13, 15, 16, 17, 18 |
-| **Added** | Requested after the first release, built before the optional tasks (user-approved) | 19, 20 |
+| **Added** | Requested after the first release, built before the optional tasks (user-approved) | 19, 20, 21 |
 | **Optional** | Built last, only if time allows | 8 (dead buttons), 4.2 (click limit), 9.2 (element highlight) |
 
 The ghost performs no clicks until the optional dead-button task lands. Requirement 3 stays in force in full: no click code may be enabled until 3.1 to 3.4 are implemented and tested (see 3.8).
@@ -256,6 +256,16 @@ Acceptance criteria:
 6. WHEN there is no earlier scan, or local storage is unavailable, blocked or full, the report SHALL show as usual with no comparison and no error.
 7. Stored data is untrusted. It SHALL be validated on read, ignored when malformed, and rendered as plain text.
 8. The comparison SHALL need no new scanner request or API field, and SHALL NOT change any safety rule.
+
+### 21. What the ghost checked
+
+Acceptance criteria:
+1. The report screen SHALL show a box "What the ghost checked" with: whether the scan finished and how long it took, the pages visited, the number of links checked, the checks run with the number of problems each found, and what was not checked.
+2. Every number and page in the box SHALL come from the report. The only fixed wording SHALL be the list of things the ghost never does (click, submit forms, log in).
+3. "Not checked" SHALL say that no buttons were clicked (using the report's click count), that forms and logins are not used, and the page limit of the scan. WHEN the scanner did not give the page limit, the box SHALL NOT state a number.
+4. WHEN links got no answer, the box SHALL say how many, using `stats.linksNotChecked`. WHEN the scanner did not report it, the box SHALL NOT claim any count of unchecked links.
+5. WHEN the scan stopped early, the box SHALL say why, and SHALL say the checks may be incomplete. WHEN the first page did not load, the box SHALL say the other checks did not run and SHALL NOT list "none found" for them.
+6. Page addresses SHALL be rendered as plain text.
 
 ## Out of scope for v1
 
