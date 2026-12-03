@@ -137,7 +137,7 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 5. Bug detection: links, console errors, page errors, failed requests — **MUST-HAVE**
+- [x] 5. Bug detection: links, console errors, page errors, failed requests — **MUST-HAVE**
 
   Goal: the ghost finds four of the five bug types with evidence, inside the limits. No clicking.
 
@@ -157,8 +157,8 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
     `test/detection-demo.e2e.test.ts` scans the demo and asserts the six findings of the README table at 1, 2 and 5 pages, plus: no finding from the clean pages, only GET and HEAD sent to the site, never more than the page limit, never more than one Chromium page, no Chromium process during the link check or after the scan. `test/scan-site.e2e.test.ts` covers a start page that fails, a partial report on a timeout, action links, the 100-link cap and off-site redirects. The old per-test `visitStartPage` is a test helper over the real `scanSite`.
   - [x] 5.10 `GET /api/scans/{id}` returns the report with `score` and `fixPrompt` as empty placeholders until task 7.
     The report has real findings and the severity counts. `score.value` is 0 and `label` is `pending` until task 7, so no placeholder claims a score of 100. Fix prompts stay empty.
-  - [ ] 5.11 [you] Push and redeploy. Scan the public demo URL through the deployed scanner and compare the findings with `apps/demo/README.md`.
-    **Done early, locally:** the built scanner (production policy, real DNS and internet) scanned the live demo at `https://ghosttester-demo.vercel.app` and returned exactly the six README findings in 1.7 s: 3 high and 3 medium, on the right pages. The deployed Render scan still has to be run after the merge.
+  - [x] 5.11 [you] Push and redeploy. Scan the public demo URL through the deployed scanner and compare the findings with `apps/demo/README.md`.
+    **Done early, locally:** the built scanner (production policy, real DNS and internet) scanned the live demo at `https://ghosttester-demo.vercel.app` and returned exactly the six README findings in 1.7 s: 3 high and 3 medium, on the right pages. The deployed Render scan (commit `6e2775d`, `/healthz` ok) then returned the same six findings, nothing else: 3 high and 3 medium, on the right pages.
 
   **Verify:** `npm test` passes. The deployed scan of the demo site returns the six planted findings and nothing unexpected. I paste the findings list.
 
@@ -168,18 +168,20 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 6. Home form, polling hook and report screen — **MUST-HAVE**
+- [x] 6. Home form, polling hook and report screen — **MUST-HAVE**
 
   Goal: a usable app in the browser: start a scan, wait, read the report.
 
-  - [ ] 6.1 Scaffold `apps/web` (Next.js App Router, TypeScript strict, Tailwind). Add the theme tokens from `ui-style.md` and fonts through `next/font`.
-  - [ ] 6.2 `lib/types.ts` (copy of the scanner contract), `lib/api.ts`, `lib/normalize-url.ts` with tests, `.env.example`.
-  - [ ] 6.3 `lib/usePollScan.ts`: `setTimeout` chain every 2 s, one request in flight, stops on `done`, `failed`, 404 and unmount, 3 consecutive failures give `unreachable`, `Try again` resumes. Tests with fake timers for each of those paths.
-  - [ ] 6.4 `HomeScreen`: a "waking the ghost" state and a POST timeout of at least 60 s (Render Free cold start measured at 33 s), headline, URL box, permission checkbox, "Release the ghost", disabled logic, a message for each API error code (including `scanner_busy` and `rate_limited` with wait time), `?url=` prefill.
-  - [ ] 6.5 `/scan/[id]`: loading, scanning placeholder (percent text only, the full view is task 8), expired, unreachable and failed states.
-  - [ ] 6.6 `ReportView`: score area, label, formula, severity counts, pages visited, duration, partial-scan note, `FindingCard` (title, severity badge with text, screenshot, steps, error, copy button disabled until task 7), "Scan again", empty state.
-  - [ ] 6.7 Component tests: `FindingCard` renders hostile strings such as `<img src=x onerror=alert(1)>` as plain text; `ReportView` empty and partial states.
-  - [ ] 6.8 Manual check against a local scanner and the fixture, with screenshots at 360, 768 and 1280 px.
+  - [x] 6.1 Scaffold `apps/web` (Next.js App Router, TypeScript strict, Tailwind). Add the theme tokens from `ui-style.md` and fonts through `next/font`.
+  - [x] 6.2 `lib/types.ts` (copy of the scanner contract), `lib/api.ts`, `lib/normalize-url.ts` with tests, `.env.example`.
+  - [x] 6.3 `lib/usePollScan.ts`: `setTimeout` chain every 2 s, one request in flight, stops on `done`, `failed`, 404 and unmount, 3 consecutive failures give `unreachable`, `Try again` resumes. Tests with fake timers for each of those paths.
+  - [x] 6.4 `HomeScreen`: a "waking the ghost" state and a POST timeout of at least 60 s (Render Free cold start measured at 33 s), headline, URL box, permission checkbox, "Release the ghost", disabled logic, a message for each API error code (including `scanner_busy` and `rate_limited` with wait time), `?url=` prefill.
+  - [x] 6.5 `/scan/[id]`: loading, scanning placeholder (percent text only, the full view is task 8), expired, unreachable and failed states.
+  - [x] 6.6 `ReportView`: score area, label, formula, severity counts, pages visited, duration, partial-scan note, `FindingCard` (title, severity badge with text, screenshot, steps, error, copy button disabled until task 7), "Scan again", empty state.
+  - [x] 6.7 Component tests: `FindingCard` renders hostile strings such as `<img src=x onerror=alert(1)>` as plain text; `ReportView` empty and partial states.
+  - [x] 6.8 Manual check against a local scanner and the fixture, with screenshots at 360, 768 and 1280 px.
+
+  Notes: the scanning view (`ScanningView`, `LogPanel`, `LatestShot`, `ProgressBar`, ghost animation, reduced-motion) was built in this task to match the approved mockup, so task 8.1 and part of 8.3 are already in place. Tasks 8.2 to 8.6 remain. `ghost` token is now `#5cffb1` (from the mockup). The score ring shows "not scored yet" while the scanner reports `pending`, until task 7. 6.8 was run against a local scanner scanning the live demo site (the fixture is on localhost, which the production policy refuses); screenshots at 360, 768 and 1280 px, no horizontal scroll.
 
   **Verify:** `npm test` and `npm run typecheck` pass. Screenshots show home and report at three widths with no horizontal scroll.
 

@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* Theme tokens. Source of truth: .kiro/steering/ui-style.md */
+@theme {
+  --color-bg: #0a0b0f;
+  --color-surface: #12141b;
+  --color-surface-2: #1a1d27;
+  --color-border: #272b38;
+  --color-text: #e8eaf0;
+  --color-muted: #9097aa;
+  --color-ghost: #5cffb1;
+  --color-spirit: #a78bfa;
+  --color-sev-critical: #ff5c7a;
+  --color-sev-high: #ff9a4d;
+  --color-sev-medium: #f5d04c;
+  --color-sev-low: #7fa8ff;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --shadow-glow: 0 0 24px color-mix(in srgb, var(--color-ghost) 35%, transparent);
+  --shadow-glow-soft: 0 0 40px color-mix(in srgb, var(--color-ghost) 18%, transparent);
+
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+}
+
+html {
+  background-color: var(--color-bg);
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100dvh;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(
+      ellipse 80% 40% at 50% 0%,
+      color-mix(in srgb, var(--color-spirit) 16%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 90% 45% at 50% 100%,
+      color-mix(in srgb, var(--color-ghost) 12%, transparent),
+      transparent
+    );
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ghost);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-spirit) 40%, transparent);
+}
+
+/* Motion off for people who ask for it: the floating ghost, shimmer and pulses. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
