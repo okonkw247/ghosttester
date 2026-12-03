@@ -213,16 +213,18 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
 ---
 
-- [ ] 8. Scanning screen (live progress by polling) and states — **MUST-HAVE**
+- [x] 8. Scanning screen (live progress by polling) and states — **MUST-HAVE**
 
   Goal: the scanning experience and every remaining state, using the polling hook from task 6.
 
-  - [ ] 8.1 `ScanningView`: floating inline-SVG ghost, `LogPanel` (monospace, `aria-live="polite"`, stick-to-bottom, level word for `warn` and `block`), `LatestShot`, progress bar with `role="progressbar"` and percent.
-  - [ ] 8.2 Loading skeleton, `unreachable` panel with "Try again", `failed` panel with the scanner's message, busy and rate-limited messages on the home screen.
-  - [ ] 8.3 `prefers-reduced-motion` stops the ghost animation. Visible focus ring on every interactive element. Touch targets at least 44 px. Contrast check on each token pair in use.
-  - [ ] 8.4 Responsive pass with screenshots at 360, 768 and 1280 px of home, scanning, report, empty report, expired, failed and unreachable.
-  - [ ] 8.5 Refresh test: reload `/scan/{id}` mid-scan and confirm the log and progress reappear from the snapshot with no extra logic.
-  - [ ] 8.6 Component tests for `ScanningView` and `LogPanel` (levels, 50-line input, hostile strings as text).
+  - [x] 8.1 `ScanningView`: floating inline-SVG ghost, `LogPanel` (monospace, `aria-live="polite"`, stick-to-bottom, level word for `warn` and `block`), `LatestShot`, progress bar with `role="progressbar"` and percent.
+  - [x] 8.2 Loading skeleton, `unreachable` panel with "Try again", `failed` panel with the scanner's message, busy and rate-limited messages on the home screen.
+  - [x] 8.3 `prefers-reduced-motion` stops the ghost animation. Visible focus ring on every interactive element. Touch targets at least 44 px. Contrast check on each token pair in use.
+  - [x] 8.4 Responsive pass with screenshots at 360, 768 and 1280 px of home, scanning, report, empty report, expired, failed and unreachable.
+  - [x] 8.5 Refresh test: reload `/scan/{id}` mid-scan and confirm the log and progress reappear from the snapshot with no extra logic.
+  - [x] 8.6 Component tests for `ScanningView` and `LogPanel` (levels, 50-line input, hostile strings as text).
+
+  Results (2026-12-03): 8.1 to 8.2 were built with the web app (task 6). 8.3: `prefers-reduced-motion` turns off every animation globally (checked in a real browser: ghost `animation-name: none`), a visible focus ring is set once for `:focus-visible`, and no tap target on any of 15 screens is under 44 px. Contrast of every token pair in use (WCAG AA 4.5:1 needed): text on bg 16.4, text on surface 15.3, muted on bg 6.7, muted on surface 6.3, muted on surface-2 5.8, ghost on bg 15.4, spirit on bg 7.2, spirit on surface 6.8, severity colours on surface 6.2 (critical), 8.7 (high), 12.3 (medium), 7.8 (low), bg text on the ghost button 15.4. All pass. 8.4: the 75-combination responsive run (15 screens at 360, 768, 1280 and two landscape phone sizes) found no overflow, no text under 13 px and no small tap targets. 8.5: in a real browser against a local scanner, a reload during a scan showed the same percent (10) and both log lines straight away, from the snapshot alone. 8.6: `LogPanel` (7 tests: live log, level words, 50 lines, hostile text, stick to bottom) and `ScanningView` (8 tests: real percent, pages and findings, clamping, screenshot placeholder).
 
   **Verify:** tests pass. Screenshots of every state. A refresh mid-scan shows the current log and percent.
 
