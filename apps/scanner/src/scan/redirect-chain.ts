@@ -26,6 +26,8 @@ export interface RedirectChainOptions {
   maxHops?: number;
   /** Per-request time limit. Default 8 s. */
   hopTimeoutMs?: number;
+  /** Abort the whole chain, for example when the scan deadline passes. */
+  signal?: AbortSignal;
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -49,7 +51,9 @@ export async function followRedirects(
           dispatcher,
           headersTimeout: timeout,
           bodyTimeout: timeout,
-          signal: AbortSignal.timeout(timeout * 2),
+          signal: options.signal
+            ? AbortSignal.any([AbortSignal.timeout(timeout * 2), options.signal])
+            : AbortSignal.timeout(timeout * 2),
           headers: { "user-agent": USER_AGENT, accept: "text/html,*/*;q=0.8" },
         });
         status = response.statusCode;

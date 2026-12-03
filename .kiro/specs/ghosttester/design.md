@@ -48,16 +48,27 @@ Takes no input. Opens the constant `https://example.com`, returns a JPEG. See 4.
 
 ### `POST /api/scans` (enabled in Task 3, after Task 2 passes) [Safety]
 
-Request (JSON, max 2 KB): `{ "url": string, "consent": true }`
+Request: `Content-Type: application/json`, body at most 4 KB (room for a 2048-character URL plus the JSON wrapper), exactly `{ "url": string, "consent": true }`. Unknown fields are rejected.
 
 | Status | Code | When |
 |---|---|---|
 | 202 | n/a | `{ "scanId": string }` |
-| 400 | `invalid_url`, `consent_required`, `blocked_target`, `unresolvable_host` | Validation failed |
-| 429 | `rate_limited` | Per-IP scan limit. `Retry-After` set |
+| 400 | `consent_required` | `consent` is not the boolean `true`. Checked first |
+| 400 | `invalid_url`, `blocked_target`, `unresolvable_host` | URL rules, internal address (by literal or by DNS), or the name does not resolve |
+| 400 | `invalid_request` | Malformed JSON, unknown field, wrong body shape |
+| 403 | `origin_not_allowed` | The request has an `Origin` header that is not on `ALLOWED_ORIGINS` |
+| 413 | `invalid_request` | Body over 4 KB |
+| 415 | `unsupported_media_type` | Content type is not `application/json`. This also stops cross-site form posts |
+| 429 | `rate_limited` | Per-IP limit. `Retry-After` set |
 | 503 | `scanner_busy` | A scan is running. `Retry-After` set |
 
-The POST validates synchronously (URL rules, consent, DNS and IP policy) so the user gets an immediate error. The scan then runs in the background.
+The order is fixed and enforced by a test: origin guard, burst limit, hourly limit, content type, body parse, consent, `parseTarget`, `resolvePublic`, scan lock, `runner.start`. Validation errors win over `scanner_busy`, so a user can fix a bad URL while another scan runs.
+
+Rate limits: every POST counts toward 30 per minute per client (bounds DNS and validation work). Only **accepted** scans count toward `SCAN_RATE_LIMIT_PER_HOUR`; rejected and busy requests do not. IPv6 clients are grouped by /56. Reads of `/api/scans/*` are limited to `READ_RATE_LIMIT_PER_MINUTE` and count 404s too.
+
+The origin guard applies to all of `/api`: no `Origin` header is allowed (curl, server to server), an allowed origin is echoed back, anything else (including `null` and an empty allowlist) gets 403 before any handler or limiter runs. This stops another website from driving scans through its visitors' browsers.
+
+`GET /api/client-ip` is **temporary** (task 3.10). It returns the caller's own address, the configured hop count and the raw `X-Forwarded-For`, so `TRUST_PROXY_HOPS` can be verified on Render. It is deleted once verified.
 
 ### `GET /api/scans/{id}` (status endpoint, polled every 2 s) [Must]
 
@@ -197,10 +208,11 @@ Known limitation: a server that redirects off-site only for the browser, and not
 
 ### 4.5 `http/` (Express) [Safety]
 
-- `createApp(deps)` takes `{ config, store, runner, policy }`. `main.ts` builds the real ones.
+- `createApp(deps)` takes `{ config, store, runner, lock, policy }`. `main.ts` builds the real ones and always passes `PRODUCTION_POLICY`.
 - Middleware: security headers (`nosniff`, `no-referrer`), CORS with allowlist (echo `Access-Control-Allow-Origin` only for listed origins), JSON body limit 2 KB, zod validation.
-- Two `express-rate-limit` instances keyed by `req.ip`, with `trust proxy` set to `TRUST_PROXY_HOPS`: scan creation (`SCAN_RATE_LIMIT_PER_HOUR`) and reads of `/api/scans/*` (`READ_RATE_LIMIT_PER_MINUTE`).
-- A `ScanLock` allows one running scan. Acquired in the POST handler before the scan starts, released in `finally`.
+- Three `express-rate-limit` instances keyed by the client address (`ipKeyGenerator`, IPv6 grouped by /56), with `trust proxy` set to `TRUST_PROXY_HOPS`: a 30-per-minute burst limit on every POST, the hourly limit on accepted scans (`skipFailedRequests`), and the read limit on `/api/scans/*`. `Retry-After` comes from our own 429 handler.
+- **Render's proxy chain is not documented well enough to guess.** One source says Render sets the first `X-Forwarded-For` entry to the real client, another says Cloudflare sits in front and `True-Client-IP` carries it. Too few trusted hops makes every user share one bucket, too many lets a client forge its address. `TRUST_PROXY_HOPS` is therefore a setting, and `smoke.mjs --check-client-ip --spoof` verifies it on the deployed host.
+- A `ScanLock` allows one running scan. Acquired in the POST handler after validation, released by the runner in `.finally(release)` whatever the outcome, or by the handler if starting throws.
 
 ### 4.6 `scan/runner.ts` [Must]
 
@@ -224,7 +236,7 @@ start(url) ->
   finally: close context, browser, proxy; release lock
 ```
 
-The overall deadline is an `AbortController`. Every Playwright call gets `min(stepTimeout, remainingTime)`. On abort the runner stops cleanly, builds a report from what it has, and sets `stopReason: "timeout"`.
+The overall deadline is one timer inside `visitStartPage` that covers the redirect preflight, the browser launch, the page load and the screenshot. When it fires it aborts the preflight and closes the browser and the guard together, and the visit reports `timeout`. Tested with a fixture route that never answers. On abort the runner stops cleanly, builds a report from what it has, and sets `stopReason: "timeout"`.
 
 Page selection: same-site `<a href>` in DOM order, links inside `nav`, `header` and `[role=navigation]` first, skipping file extensions and denylisted paths (`/logout`, `/signout`, `/cart`, `/checkout`, `/delete`), up to 4 more pages.
 

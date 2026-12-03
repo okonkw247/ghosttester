@@ -180,7 +180,7 @@ Acceptance criteria:
 Acceptance criteria:
 1. The scanner SHALL run at most one scan at a time.
 2. WHEN a scan is requested while another runs, the scanner SHALL respond `503` with code `scanner_busy` and `Retry-After`.
-3. The scanner SHALL allow at most `SCAN_RATE_LIMIT_PER_HOUR` (default 6) scan requests per client IP per hour, and respond `429` with `rate_limited` and `Retry-After` beyond that.
+3. The scanner SHALL allow at most `SCAN_RATE_LIMIT_PER_HOUR` (default 6) accepted scans per client IP per hour, and respond `429` with `rate_limited` and `Retry-After` beyond that. Requests rejected by validation, and requests answered `scanner_busy`, SHALL NOT count toward this limit. Every `POST /api/scans`, accepted or not, SHALL count toward a limit of 30 per client IP per minute.
 4. The scanner SHALL derive the client IP from the configured number of trusted proxy hops only.
 5. The web app SHALL show friendly messages for `scanner_busy` and `rate_limited`, including a wait time when `Retry-After` is present.
 6. The scanner SHALL limit `GET /api/scans/*` requests (status polling and screenshots) to `READ_RATE_LIMIT_PER_MINUTE` (default 240) per client IP per minute and respond `429 rate_limited` beyond that. Polling every 2 seconds uses about 30 per minute.
@@ -213,7 +213,7 @@ Acceptance criteria:
 3. Secrets and configuration SHALL come from environment variables. `.env.example` files SHALL exist for both apps. Real `.env` files SHALL be git-ignored.
 4. The scanner SHALL ship as a Docker image based on the Playwright image whose version matches the npm Playwright version, running as a non-root user.
 5. The scanner SHALL expose `GET /healthz`.
-6. The scanner SHALL send CORS headers only for origins in `ALLOWED_ORIGINS`.
+6. The scanner SHALL send CORS headers only for origins in `ALLOWED_ORIGINS`, and SHALL answer any `/api` request whose `Origin` header is not on that list with `403 origin_not_allowed` before it reaches any handler. An empty list allows no origin. `POST /api/scans` SHALL accept only `Content-Type: application/json`.
 7. The README SHALL cover: what it is, a screenshot, how it works, safety model, local setup, environment variables, deployment to Vercel and Render, limits, the demo site, and licence.
 
 ### 18. Deploy proof and demo site

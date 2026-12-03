@@ -89,6 +89,9 @@ export async function startFixture(): Promise<Fixture> {
           "Content-Type": "application/octet-stream",
           "Content-Disposition": 'attachment; filename="x.bin"',
         });
+      case "/hang":
+        // Never answers. Used to prove the scan deadline closes everything.
+        return;
       case "/rebind":
         return send(html(`<h1>Rebind</h1><img src="/pixel" alt="">`));
       case "/pixel":

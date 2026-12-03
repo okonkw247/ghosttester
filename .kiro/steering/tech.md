@@ -24,8 +24,8 @@ Scanner (`apps/scanner/.env.example`):
 | Name | Default | Purpose |
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
-| `ALLOWED_ORIGINS` | none (required) | Comma-separated CORS allowlist, e.g. the Vercel URL |
-| `TRUST_PROXY_HOPS` | `1` | Proxy hops to trust for client IP |
+| `ALLOWED_ORIGINS` | empty (no browser origin allowed) | Comma-separated exact origins, no wildcards, e.g. the Vercel URL |
+| `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the scanner. Verify on the deployed host with `smoke.mjs --check-client-ip --spoof` |
 | `SCAN_RATE_LIMIT_PER_HOUR` | `6` | Scans per IP per hour |
 | `READ_RATE_LIMIT_PER_MINUTE` | `240` | Status and screenshot reads per IP per minute |
 | `SCAN_TIMEOUT_MS` | `90000` | Hard scan limit |

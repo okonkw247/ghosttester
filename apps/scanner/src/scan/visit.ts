@@ -6,12 +6,16 @@ import { launchContained, type LogFn } from "./browser.js";
 import { followRedirects } from "./redirect-chain.js";
 
 /**
- * Minimal runner for task 2: open the start page through the egress guard and screenshot it.
- * It is not reachable from any route yet. Task 3 puts it behind the scan API.
+ * Open the start page through the egress guard and screenshot it.
+ * Task 5 builds the crawler and detectors on top of this. The only caller is the scan runner, after
+ * the API has validated the URL, checked consent and taken the scan lock.
+ *
+ * One deadline covers everything: redirect preflight, browser launch, page load and screenshot.
+ * When it fires, the guard and the browser are closed together, so nothing is left running.
  */
 
 export type VisitFailureCode =
-  "invalid_url" | "blocked_target" | "redirected_off_site" | "load_failed";
+  "invalid_url" | "blocked_target" | "redirected_off_site" | "load_failed" | "timeout";
 
 export type VisitResult =
   | { ok: true; finalUrl: string; status: number; title: string; screenshot: Buffer }
@@ -24,6 +28,12 @@ export interface VisitDeps {
   /** Whole-visit time limit. Default 30 s. */
   timeoutMs?: number;
 }
+
+const TIMEOUT_RESULT: VisitResult = {
+  ok: false,
+  code: "timeout",
+  message: "The site took too long to respond.",
+};
 
 const PAGE_LOAD_TIMEOUT_MS = 15_000;
 
@@ -54,14 +64,22 @@ export async function visitStartPage(input: string, deps: VisitDeps): Promise<Vi
 
   const proxy = await startEgressProxy({ policy: deps.policy, onEvent: onGuardEvent });
   let contained: Awaited<ReturnType<typeof launchContained>> | undefined;
-  let killer: NodeJS.Timeout | undefined;
+  let timedOut = false;
+  const controller = new AbortController();
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+    void contained?.close();
+    void proxy.close();
+  }, deps.timeoutMs ?? 30_000);
 
-  try {
+  const attempt = async (): Promise<VisitResult> => {
     // Follow redirects through the guard first. Playwright cannot intercept redirect hops, so this is
     // what stops a redirect to another site before the browser contacts it.
     const chain = await followRedirects(startUrl, {
       proxyUrl: proxy.url,
       isGuardBlocked: wasGuardBlocked,
+      signal: controller.signal,
     });
     if (!chain.ok) {
       if (chain.code === "redirected_off_site") {
@@ -72,7 +90,6 @@ export async function visitStartPage(input: string, deps: VisitDeps): Promise<Vi
 
     contained = await launchContained({ proxyUrl: proxy.url, startUrl, log });
     const active = contained;
-    killer = setTimeout(() => void active.close(), deps.timeoutMs ?? 30_000);
 
     log("info", `Opening ${startUrl.origin}`);
     let status: number;
@@ -143,10 +160,15 @@ export async function visitStartPage(input: string, deps: VisitDeps): Promise<Vi
     const title = await active.page.title();
     log("info", `Loaded ${finalUrl.pathname} (status ${status})`);
     return { ok: true, finalUrl: finalUrl.href, status, title, screenshot };
+  };
+
+  try {
+    const result = await attempt();
+    return timedOut ? TIMEOUT_RESULT : result;
   } catch (err) {
-    return { ok: false, code: "load_failed", message: summarise(err) };
+    return timedOut ? TIMEOUT_RESULT : { ok: false, code: "load_failed", message: summarise(err) };
   } finally {
-    if (killer) clearTimeout(killer);
+    clearTimeout(deadline);
     await contained?.close();
     await proxy.close();
   }

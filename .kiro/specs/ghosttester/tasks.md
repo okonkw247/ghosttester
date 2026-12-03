@@ -80,26 +80,32 @@ Cutting rule: if time runs short, drop optional tasks, then trim polish inside t
 
   Goal: user URLs become acceptable only now, and only through the tested guard.
 
-  - [ ] 3.1 **Gate:** re-run the task 2 suite. If anything fails, stop here.
-  - [ ] 3.2 Call `runSafetySelfCheck()` in `main.ts` before listening and exit on failure. `createApp(deps)`, config additions (`ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS`, `SCAN_RATE_LIMIT_PER_HOUR`, `READ_RATE_LIMIT_PER_MINUTE`, `RESULT_TTL_MS`), security headers, CORS allowlist, JSON size limit.
-  - [ ] 3.3 `POST /api/scans`: zod schema, `consent: true` check, URL validation, DNS pre-flight, `ScanLock` (503), per-IP scan limit (429).
-  - [ ] 3.4 In-memory store with TTL and 20-record cap, log ring buffer (50), `snapshot()`. `GET /api/scans/{id}` returns the full `ScanSnapshot` with `Cache-Control: no-store`, read limit (429), 404 when unknown or expired. Screenshot route.
-  - [ ] 3.5 Runner (visit-only for now): start page via `visitStartPage` (guard, redirect preflight, contained browser), base screenshot, log lines, progress, `done`. Off-site redirect gives `failed` with `redirected_off_site`.
-  - [ ] 3.6 API tests with supertest: every error code, `Retry-After`, CORS allowed and denied origin, trust-proxy IP handling, lock released after success and after failure, snapshot shape for running, done and failed, both rate limits.
-  - [ ] 3.7 **Delete `/proof.jpg`** and its test, and replace the "no route reads a URL" test with one asserting that only `POST /api/scans` does.
-  - [ ] 3.8 [you] Push and let Render redeploy. Set `ALLOWED_ORIGINS=http://localhost:3000` for now.
-  - [ ] 3.9 **Deployed smoke test** with `curl` against the Render URL: each blocked input returns the expected code, then one real scan of `https://example.com` returns a snapshot that reaches `done` when polled.
+  - [x] 3.1 **Gate:** re-run the task 2 suite. If anything fails, stop here.
+  - [x] 3.2 Call `runSafetySelfCheck()` in `main.ts` before listening and exit on failure. `createApp(deps)`, config additions (`ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS`, `SCAN_RATE_LIMIT_PER_HOUR`, `READ_RATE_LIMIT_PER_MINUTE`, `RESULT_TTL_MS`), security headers, CORS allowlist, JSON size limit.
+  - [x] 3.3 `POST /api/scans`: zod schema, `consent: true` check, URL validation, DNS pre-flight, `ScanLock` (503), per-IP scan limit (429).
+  - [x] 3.4 In-memory store with TTL and 20-record cap, log ring buffer (50), `snapshot()`. `GET /api/scans/{id}` returns the full `ScanSnapshot` with `Cache-Control: no-store`, read limit (429), 404 when unknown or expired. Screenshot route.
+  - [x] 3.5 Runner (visit-only for now): start page via `visitStartPage` (guard, redirect preflight, contained browser), base screenshot, log lines, progress, `done`. Off-site redirect gives `failed` with `redirected_off_site`.
+  - [x] 3.6 API tests with supertest: every error code, `Retry-After`, CORS allowed and denied origin, trust-proxy IP handling, lock released after success and after failure, snapshot shape for running, done and failed, both rate limits.
+  - [x] 3.7 **Delete `/proof.jpg`** and its test, and replace the "no route reads a URL" test with one asserting that only `POST /api/scans` does.
+  - [ ] 3.8 Merge to `main` (Render deploys from `main`). No Render settings are required for the first deploy: `ALLOWED_ORIGINS` defaults to empty and `TRUST_PROXY_HOPS` to 1. Confirm the new build is live by checking that `/healthz` shows the new commit and `/proof.jpg` returns 404.
+  - [ ] 3.9 **Deployed smoke test** with `node apps/scanner/scripts/smoke.mjs https://ghosttester.onrender.com`: every blocked input returns its code, a real scan of `https://example.com` reaches `done`, and the screenshot is a JPEG.
+  - [ ] 3.10 **Verify the client address and remove the diagnostic.** Run `smoke.mjs ... --check-client-ip --spoof`. It compares the address the server sees with this machine's public address and sends 35 requests with forged `X-Forwarded-For` values. If the addresses differ or the forged requests never hit the limit, change `TRUST_PROXY_HOPS` in Render's environment and run it again. When it passes, delete `GET /api/client-ip` (and its route-list entry in `test/public-routes.test.ts`) in a follow-up commit.
+  - [ ] 3.11 [you] Set `ALLOWED_ORIGINS` in Render once the web app exists (task 9.4). Until then browsers cannot call the scanner, and curl still can.
 
-  **Verify:** `npm test` passes. Smoke test inputs and expected result:
+  **Verify:** `npm test` passes, then the deployed smoke test. Inputs and expected results:
 
   | Input | Expected |
   |---|---|
-  | `http://localhost`, `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, `http://0x7f.1` | 400 `blocked_target` or `invalid_url` |
+  | `http://localhost`, `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, `http://0x7f.1`, `http://2130706433`, `http://10.0.0.1`, `http://192.168.1.1`, `http://metadata.google.internal` | 400 `blocked_target` |
   | `file:///etc/passwd`, `ftp://example.com` | 400 `invalid_url` |
   | `https://user:pw@example.com`, `https://example.com:8443` | 400 `invalid_url` |
   | `https://example.com` without consent | 400 `consent_required` |
-  | `https://example.com` with consent | 202, then `done` |
-  | 7th scan within an hour | 429 `rate_limited` |
+  | `Content-Type: text/plain` | 415 |
+  | a name that does not exist | 400 `unresolvable_host` |
+  | a foreign `Origin` header | 403 `origin_not_allowed` |
+  | `GET /proof.jpg`, `GET /` | 404 |
+  | `https://example.com` with consent | 202, then `done` with a JPEG screenshot |
+  | the 7th accepted scan within an hour (`--rate-limit`, optional, uses the whole hourly budget) | 429 `rate_limited` with `Retry-After` |
 
   **Commit point:** `feat(scanner): scan API with consent, rate limits and polling snapshot`
 
@@ -284,7 +290,7 @@ Start only after task 9 is done and you say go. Each one can be skipped without 
 | When | What |
 |---|---|
 | Task 1.6 | Create the Render service and share its URL |
-| Task 3.8 | Let Render redeploy, set `ALLOWED_ORIGINS` |
+| Task 3.11 | Set `ALLOWED_ORIGINS` in Render once the web app exists |
 | Task 4.5 | Create the second Vercel project for the demo site, turn off Deployment Protection, share the URL |
 | Task 5.11 | Let Render redeploy before the demo scan |
 | Task 9.4 | Create the Vercel project for the web app, set env vars, update `ALLOWED_ORIGINS` |
