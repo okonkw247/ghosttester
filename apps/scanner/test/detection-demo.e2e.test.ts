@@ -106,13 +106,6 @@ function expected(host: string) {
   ] as const;
 }
 
-/**
- * TEMP-VIDEO: bug 1 (the pricing-old.html link) is fixed on the demo site for the demo video. These are the bugs
- * a scan should still find. To restore the full demo, revert the commit that added this line.
- */
-const FIXED_FOR_VIDEO: readonly number[] = [1];
-const present = (host: string) => expected(host).filter((e) => !FIXED_FOR_VIDEO.includes(e.n));
-
 const brief = (f: Finding) => `${f.severity} ${f.kind} ${new URL(f.pageUrl).pathname} | ${f.title}`;
 
 /** Chromium processes started by this test process. Used to prove the browser is gone during the link check. */
@@ -144,7 +137,7 @@ function chromiumProcesses(): number {
 }
 
 // ---------------------------------------------------------------------------------------------
-describe("the default scan (2 pages) finds exactly the planted bugs that are still there (five, bug 1 is fixed for the video)", () => {
+describe("the default scan (2 pages) finds exactly the six planted bugs", () => {
   let run: Run;
   beforeAll(async () => {
     run = await scanDemo(2);
@@ -159,9 +152,9 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
     ]);
   });
 
-  it("reports the findings from the README table (minus the bug fixed for the video), with the right kind, severity, page and title", () => {
+  it("reports the six findings from the README table, with the right kind, severity, page and title", () => {
     const host = `127.0.0.1:${demo.port}`;
-    const want = present(host)
+    const want = expected(host)
       .map((e) => `${e.severity} ${e.kind} ${e.page} | ${e.title}`)
       .sort();
     const got = run.result.findings.map(brief).sort();
@@ -169,30 +162,31 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
   });
 
   it("reports nothing else: no finding comes from the clean pages or from the browser's own failed-load notes", () => {
-    expect(run.result.findings).toHaveLength(5); // TEMP-VIDEO: six when bug 1 is not fixed
+    expect(run.result.findings).toHaveLength(6);
     expect(run.result.findings.filter((f) => /Failed to load resource/i.test(f.title))).toEqual([]);
     expect(run.result.findings.filter((f) => /about|contact/.test(f.pageUrl))).toEqual([]);
   });
 
-  it("counts two high and three medium (three high when bug 1 is not fixed), so the score is 68", () => {
+  it("counts three high and three medium, so the README's expected score of 58 will follow in task 7", () => {
     const count = (s: string) => run.result.findings.filter((f) => f.severity === s).length;
     expect({
       critical: count("critical"),
       high: count("high"),
       medium: count("medium"),
       low: count("low"),
-    }).toEqual({ critical: 0, high: 2, medium: 3, low: 0 }); // TEMP-VIDEO
-    expect(100 - (20 * 0 + 10 * 2 + 4 * 3 + 1 * 0)).toBe(68);
+    }).toEqual({ critical: 0, high: 3, medium: 3, low: 0 });
+    expect(100 - (20 * 0 + 10 * 3 + 4 * 3 + 1 * 0)).toBe(58);
   });
 
   it("sorts the findings most severe first", () => {
     expect(run.result.findings.map((f) => f.severity)).toEqual([
       "high",
       "high",
+      "high",
       "medium",
       "medium",
       "medium",
-    ]); // TEMP-VIDEO: one more "high" first when bug 1 is not fixed
+    ]);
   });
 
   it("gives every finding the screenshot of the page it happened on", () => {
@@ -223,9 +217,13 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
   });
 
   it("names the page, the link text and the target of the broken links", () => {
-    // TEMP-VIDEO: the pricing-old.html link is fixed, so there is no 404 link to check. Restore the original
-    // assertion (steps for "See our old pricing") when the commit is reverted.
-    expect(run.result.findings.some((x) => x.title.includes("pricing-old"))).toBe(false);
+    const f = run.result.findings.find((x) => x.title.includes("pricing-old"))!;
+    expect(f.steps).toEqual([
+      `Open ${demo.origin}/`,
+      'Find the link "See our old pricing"',
+      `Follow it to ${demo.origin}/pricing-old.html`,
+      "The server answers 404",
+    ]);
     const gone = run.result.findings.find((x) => x.title.includes("gone.invalid"))!;
     expect(gone.steps.at(-1)).toBe("It fails: the host name could not be found");
   });
@@ -237,11 +235,10 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
   });
 
   it("checked every link on both pages, once each, and never a link that looks like an action", () => {
-    // TEMP-VIDEO: Home: /, features, about, contact, the .invalid link (the old pricing link now goes to features,
-    // which is already a target). Six when bug 1 is not fixed. Features adds nothing new.
-    expect(run.result.linksChecked).toBe(5);
+    // Home: /, features, about, contact, pricing-old, the .invalid link. Features adds nothing new.
+    expect(run.result.linksChecked).toBe(6);
     expect(run.result.linksNotChecked).toBe(0);
-    expect(run.logs).toContain("Checking 5 links");
+    expect(run.logs).toContain("Checking 6 links");
   });
 
   it("never reached beyond the demo: only its own paths were requested", () => {
@@ -279,7 +276,7 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
     const phases = [...new Set(run.progress.map((p) => p.phase).filter(Boolean))];
     expect(phases).toEqual(["visiting", "checking_links", "finishing"]);
     const last = run.progress.at(-1)!;
-    expect(last).toMatchObject({ pagesDone: 2, pagesMax: 2, findings: 5 });
+    expect(last).toMatchObject({ pagesDone: 2, pagesMax: 2, findings: 6 });
   });
 
   it("logs what it did in plain words", () => {
@@ -289,7 +286,7 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
         "Loaded / (status 200)",
         "Opening /features.html",
         "Loaded /features.html (status 200)",
-        "Checking 5 links",
+        "Checking 6 links",
       ]),
     );
     expect(run.logs.join("\n")).not.toMatch(/malformed/);
@@ -298,18 +295,18 @@ describe("the default scan (2 pages) finds exactly the planted bugs that are sti
 
 // ---------------------------------------------------------------------------------------------
 describe("the page limit changes what a scan can find", () => {
-  it("one page finds bugs 2, 3 and 5 only (1 is fixed for the video; the README says 1, 2, 3 and 5)", async () => {
+  it("one page finds bugs 1, 2, 3 and 5 only, as the README says", async () => {
     const { result } = await scanDemo(1);
     expect(result.pagesVisited).toHaveLength(1);
     expect(result.findings.map(brief).sort()).toEqual(
-      present(`127.0.0.1:${demo.port}`)
+      expected(`127.0.0.1:${demo.port}`)
         .filter((e) => [1, 2, 3, 5].includes(e.n))
         .map((e) => `${e.severity} ${e.kind} ${e.page} | ${e.title}`)
         .sort(),
     );
   });
 
-  it("five pages visit the four real pages and find the same five bugs (TEMP-VIDEO: with bug 1 there is also a 404 page to skip)", async () => {
+  it("five pages visit the four real pages, skip the 404 page without spending a page on it, and find the same six bugs", async () => {
     const { result, logs } = await scanDemo(5);
     expect(result.pagesVisited.map((u) => new URL(u).pathname)).toEqual([
       "/",
@@ -317,8 +314,8 @@ describe("the page limit changes what a scan can find", () => {
       "/about.html",
       "/contact.html",
     ]);
-    expect(logs).not.toContain("Skipped /pricing-old.html: it answers 404"); // TEMP-VIDEO: nothing links there now
-    expect(result.findings).toHaveLength(5);
+    expect(logs).toContain("Skipped /pricing-old.html: it answers 404");
+    expect(result.findings).toHaveLength(6);
     expect(result.findings.some((f) => /about|contact/.test(f.pageUrl))).toBe(false);
   });
 
