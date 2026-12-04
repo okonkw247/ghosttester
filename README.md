@@ -188,8 +188,7 @@ must report exactly these, and nothing on the About and Contact pages:
 | `/features.html` | Uncaught `TypeError`                                      | high     |
 | `/features.html` | Image `/img/missing-ghost.png` is a 404                   | medium   |
 
-Score: `100 - (30 + 12) = 58`, "Haunted". (Temporarily, for a demo video, bug 1 is fixed on the live demo, so a scan
-finds five problems and scores 68.) Details are in [`apps/demo/README.md`](apps/demo/README.md). A test
+Score: `100 - (30 + 12) = 58`, "Haunted". Details are in [`apps/demo/README.md`](apps/demo/README.md). A test
 (`apps/scanner/test/demo-site.e2e.test.ts`) loads the demo in Chromium and fails if a bug is missing or an
 unplanned one appears.
 

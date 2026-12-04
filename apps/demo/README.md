@@ -8,10 +8,6 @@ known answer, and so a demo video has something to find.
 - Every page says the bugs are deliberate and carries `noindex`, so it stays out of search results.
 - The "shop" is not real. Nothing on it sends or stores anything.
 
-> **Temporary, for a demo video:** bug 1 below is currently fixed (the link goes to `/features.html`), so a scan finds
-> five problems and the score is 68. Reverting the commit "demo: temporarily fix the pricing-old.html link" restores
-> all six and the score of 58.
-
 ## The planted bugs
 
 | # | Page | What is wrong | What GhostTester should report | Severity |
